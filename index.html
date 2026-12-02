@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>YPHS Health Screening Scheduler</title>
-<!-- BUILD MARKER: v2026-09-11-fixes41 — if you can't find this exact string with
+<!-- BUILD MARKER: v2026-09-11-fixes43 — if you can't find this exact string with
      Ctrl/Cmd+F while viewing the page source, you are opening a stale/old copy
      of this file, not the latest one. -->
 <style>
@@ -274,6 +274,7 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
   <div class="nav-section">
     <div class="nav-label">Views</div>
     <div class="nav-item active" onclick="setView('calendar')" id="nav-calendar"><span class="nav-icon">📅</span>Calendar</div>
+    <div class="nav-item" onclick="setView('agenda')" id="nav-agenda"><span class="nav-icon">🩺</span>My Week</div>
     <div class="nav-item" onclick="setView('details')" id="nav-details"><span class="nav-icon">📋</span>Details</div>
     <div class="nav-item" onclick="setView('dashboard')" id="nav-dashboard"><span class="nav-icon">📊</span>Dashboard</div>
     <div class="nav-item" onclick="setView('notifications')" id="nav-notifications"><span class="nav-icon">🔔</span>Alerts<span class="nav-badge" id="notif-count" style="display:none">0</span></div>
@@ -303,9 +304,11 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
       <div id="sync-status" style="font-size:12px;color:var(--text3);display:flex;align-items:center;gap:4px">☁️ Synced</div>
       <button class="btn-icon" onclick="manualRefresh()" title="Refresh from Google Sheets" style="font-size:13px">🔄</button>
       <button class="btn-icon" onclick="toggleTheme()" title="Toggle theme">🌙</button>
+      <button class="btn-icon" onclick="undoLast()" title="Undo last calendar change" id="undo-btn" style="display:none">↩</button>
+      <button class="btn-icon" onclick="downloadBackup()" title="Download a full backup (JSON)" id="backup-btn" style="display:none">💾</button>
       <button class="btn-icon" onclick="openPdfModal()" title="Export calendar as PDF (by team)" id="pdf-btn" style="display:none">🖨</button>
       <div class="lock-badge" id="lock-badge" onclick="showPinModal()">🔒 View only</div>
-      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes41</div>
+      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes43</div>
       <button class="btn btn-primary btn-sm" id="add-btn" onclick="showAddSchool()" style="display:none">+ Add School</button>
     </div>
   </div>
@@ -452,7 +455,7 @@ let SITE_PASSWORD = localStorage.getItem('yphs_site_pw') || 'YPHS2026';
 let EDITOR_PIN    = localStorage.getItem('yphs_editor_pin') || '2027';
 // Keep PIN alias for backward compatibility with existing checkPin() calls
 const SHEET_ID='11MDEThuNiyEiZaKh6Yqt-CdwXG5K0V1IfBI4T9Mhli8';
-const BUILD_VERSION='v2026-09-11-fixes41';
+const BUILD_VERSION='v2026-09-11-fixes43';
 // If a newer version of this page has been deployed, this tab is running old code
 // against possibly-newer data. Saving from it could overwrite other people's work
 // (or drop columns added by the update), so it is blocked until the page is refreshed.
@@ -605,8 +608,8 @@ function updatePendingDupWarning(){
 function subsClash(a,b){const x=getSub(a),y=getSub(b);return x==='BOTH'||y==='BOTH'||x===y;}
 const STATUSES=['Pending Confirmation','Pending Annex','Accepted','Declined','SPED School','To Proposal','Requested'];
 // Kept in sync with the --accepted/--pending-c/--pending-a/--declined/--sped CSS vars in :root
-const STA_COLORS={'Accepted':'#3D9E6A','Pending Confirmation':'#C8A020','Pending Annex':'#C87020','Declined':'#C84040','SPED School':'#8B6FD6','To Proposal':'#2BA6A0','Requested':'#5C7CFA'};
-const STATUS_SHORT={'Pending Confirmation':'Pending','Pending Annex':'Pending','SPED School':'SPED','To Proposal':'Proposal'};
+const STA_COLORS={'Accepted':'#3D9E6A','Pending Confirmation':'#C8A020','Pending Annex':'#7BD39A','Declined':'#C84040','SPED School':'#8B6FD6','To Proposal':'#2BA6A0','Requested':'#5C7CFA'};
+const STATUS_SHORT={'Pending Confirmation':'Pending','Pending Annex':'Pending Annex','SPED School':'SPED','To Proposal':'Proposal'};
 function statusShort(st){return STATUS_SHORT[st]||st;}
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const TERMS={
@@ -928,6 +931,7 @@ async function loadFromSheets(){
     const boRows=boRes.values||[];
     const holRows=holRes.values||[];
     schools=sRows.map(rowToSchool).filter(Boolean);
+    snapNow();
     // Load blockouts
     blockouts=boRows.filter(r=>r[0]).map(r=>({year:parseInt(r[0]),date:r[1],label:r[2]||'',type:r[3]||'blockout'}));
     // Load custom hols
@@ -1032,7 +1036,34 @@ async function writeTab(tab, rows){
 }
 
 // Debounced save — batches rapid changes into one write
+// Undo covers calendar entries only (not Schools Info, holidays or settings). Last 30 saves are kept in this tab.
+let undoStack=[],lastSnap=null;
+function snapNow(){lastSnap=JSON.stringify(schools);}
+function undoLast(){
+  if(!state.isEditor||!undoStack.length)return;
+  schools=JSON.parse(undoStack.pop());
+  snapNow();            // so save() doesn't push the restored state back onto the stack
+  save();
+  toast('Undone — calendar restored to the previous save ✓','#3D9E6A');
+  render();
+}
+function updateEditorTools(){
+  const u=document.getElementById('undo-btn'),b=document.getElementById('backup-btn');
+  if(u){u.style.display=state.isEditor&&undoStack.length?'':'none';u.title=`Undo last calendar change (${undoStack.length} available)`;}
+  if(b)b.style.display=state.isEditor?'':'none';
+}
+function downloadBackup(){
+  if(!state.isEditor)return;
+  const data={app:'YPHS Scheduler',build:BUILD_VERSION,savedAt:new Date().toISOString(),schools,schoolsInfo,customHols,blockouts,activityLog};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=`YPHS_backup_${ymd(new Date())}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast('Backup downloaded ✓','#3D9E6A');
+}
 function save(){
+  const now=JSON.stringify(schools);
+  if(lastSnap!==null&&now!==lastSnap){undoStack.push(lastSnap);if(undoStack.length>30)undoStack.shift();}
+  lastSnap=now;
   localStorage.setItem('yphs_schools',JSON.stringify(schools));
   dirtyTabs.add('schools');
   scheduleSave();
@@ -1239,7 +1270,7 @@ function onSearch(v){state.search=v.toLowerCase();render();}
 function render(){
   dupCache=null;
   hideTooltip(); // a redraw removes the bar under the mouse, so its tooltip must not be left behind
-  const titles={calendar:`Calendar — ${MONTHS[state.month]} ${state.year}`,details:`Details — ${state.year}`,dashboard:`Dashboard — ${state.year}`,notifications:'🔔 Alerts',whatsapp:'💬 WhatsApp Summary',schools:`Schools Info — ${state.year}`,map:`🗺️ School Locations — ${state.year}`,archive:`Archive — ${state.year}`,log:'Activity Log',settings:'⚙️ Settings — Holidays & Block-out Dates'};
+  const titles={calendar:`Calendar — ${MONTHS[state.month]} ${state.year}`,details:`Details — ${state.year}`,dashboard:`Dashboard — ${state.year}`,notifications:'🔔 Alerts',agenda:'🩺 My Week',whatsapp:'💬 WhatsApp Summary',schools:`Schools Info — ${state.year}`,map:`🗺️ School Locations — ${state.year}`,archive:`Archive — ${state.year}`,log:'Activity Log',settings:'⚙️ Settings — Holidays & Block-out Dates'};
   document.getElementById('topbar-title').textContent=titles[state.view]||'';
   updateProgress();
   const c=document.getElementById('content');
@@ -1247,6 +1278,7 @@ function render(){
     c.innerHTML=renderCalendar();
     wireCalGridWheelScroll();
   }
+  else if(state.view==='agenda')c.innerHTML=renderAgenda();
   else if(state.view==='details')c.innerHTML=renderDetails();
   else if(state.view==='dashboard')c.innerHTML=renderDashboard();
   else if(state.view==='notifications')c.innerHTML=renderNotifications();
@@ -1256,6 +1288,7 @@ function render(){
   else if(state.view==='archive')c.innerHTML=renderArchive();
   else if(state.view==='log')c.innerHTML=renderLog();
   else if(state.view==='settings')c.innerHTML=renderSettings();
+  updateEditorTools();
 }
 
 // A plain mouse wheel only scrolls vertically by default — browsers only scroll
@@ -1724,8 +1757,12 @@ function getReminders(yr){
 function setRemGroup(v){state.remGroup=v;render();}
 function setRemTeam(v){state.remTeam=v;render();}
 function setRemTerm(v){state.remTerm=v;render();}
-function setRemStage(v){state.remStage=v;render();}
-function remRowHtml(r,today){
+function toggleRemStage(k){
+  const cur=state.remStages||[];
+  state.remStages=k===''?[]:(cur.includes(k)?cur.filter(x=>x!==k):[...cur,k]);
+  render();
+}
+function remRowHtml(r,today,show){
   const x=r.s,DAY=1000*60*60*24;
   const toStart=Math.round((dateOnly(x.plannedStart)-today)/DAY);
   const tc=getTeamColor(x.team);
@@ -1733,7 +1770,7 @@ function remRowHtml(r,today){
   const badge=r.current
     ?`<span class="notif-days" style="background:${r.current.color};min-width:44px;text-align:center" title="Latest reminder reached: ${r.current.label} before start">${r.current.short}</span>`
     :`<span class="notif-days" style="background:var(--surface2);color:var(--text2);min-width:44px;text-align:center" title="First reminder (2 months before) is in ${firstDue} days">in ${firstDue}d</span>`;
-  const chips=r.stages.map(st=>{
+  const chips=r.stages.filter(st=>!show||show.includes(st.key)).map(st=>{
     const passed=st.date<=today,isCur=r.current&&r.current.key===st.key;
     const style=isCur?`background:${st.color};color:#fff;border:1px solid ${st.color}`
       :passed?`background:${st.color}22;color:${st.color};border:1px solid ${st.color}55`
@@ -1754,14 +1791,20 @@ function renderReminders(all){
   const yr=state.year;
   const today=new Date();today.setHours(0,0,0,0);
   const group=state.remGroup||'none',fTeam=state.remTeam||'',fTerm=state.remTerm===undefined?'':state.remTerm;
-  const fStage=state.remStage||'';
+  const sel=state.remStages||[];
+  const show=sel.length?sel:null;
   let list=all;
   if(fTeam)list=list.filter(r=>r.s.team===fTeam);
   if(fTerm!=='')list=list.filter(r=>String(r.termIdx)===String(fTerm));
   // Stage filter = schools whose latest reached reminder is that stage (counts respect the team/term filters)
+  // Pick one or more reminders: schools shown are those whose latest reached reminder is a picked one,
+  // and each school shows only the picked reminder dates. Nothing picked = everything.
   const stageCount=k=>k===''?list.length:list.filter(r=>r.current&&r.current.key===k).length;
-  const stagePills=[{key:'',label:'All',color:'var(--text2)'},...REM_STAGES].map(st=>`<button class="btn btn-sm ${fStage===st.key?'btn-primary':'btn-ghost'}" onclick="setRemStage('${st.key}')" title="${st.key?'Schools now in the '+st.label+' reminder window':'Every upcoming school'}">${st.key?`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${st.color};margin-right:5px"></span>`:''}${st.label} <span style="opacity:.7">${stageCount(st.key)}</span></button>`).join('');
-  if(fStage)list=list.filter(r=>r.current&&r.current.key===fStage);
+  const stagePills=[{key:'',label:'All',color:'var(--text2)'},...REM_STAGES].map(st=>{
+    const on=st.key===''?!sel.length:sel.includes(st.key);
+    return`<button class="btn btn-sm ${on?'btn-primary':'btn-ghost'}" onclick="toggleRemStage('${st.key}')" title="${st.key?'Show schools now in the '+st.label+' reminder window (pick several to combine)':'Show every upcoming school with all four reminders'}">${st.key?`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${st.color};margin-right:5px"></span>`:''}${st.label} <span style="opacity:.7">${stageCount(st.key)}</span></button>`;
+  }).join('');
+  if(sel.length)list=list.filter(r=>r.current&&sel.includes(r.current.key));
   const dueN=list.filter(r=>r.current).length;
   const opt=(v,l,cur)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
   const bar=`<div style="padding:10px 16px;border-bottom:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -1769,30 +1812,105 @@ function renderReminders(all){
     <select class="filter-select" onchange="setRemGroup(this.value)">${opt('none','All — by start date',group)}${opt('team','Grouped by team',group)}${opt('term','Grouped by term',group)}</select>
     <select class="filter-select" onchange="setRemTeam(this.value)">${opt('','All teams',fTeam)}${TEAMS.map(t=>opt(t.code,t.code,fTeam)).join('')}</select>
     <select class="filter-select" onchange="setRemTerm(this.value)">${opt('','All terms',fTerm)}${TERMS[yr].map((t,i)=>opt(i,t.name,fTerm)).join('')}${opt('-1','Holiday / outside term',fTerm)}</select>
-    <span style="margin-left:auto;font-size:10px;color:var(--text3)">Badge = latest reminder reached · chips show all 4 dates</span>
+    <span style="margin-left:auto;font-size:10px;color:var(--text3)">Badge = latest reminder reached · pick the reminders you want to see</span>
     <div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:11px;color:var(--text3)">Reminder</span>${stagePills}</div>
   </div>`;
   let body='';
   const groupHdr=(label,color,items)=>`<div style="padding:6px 16px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:${color||'var(--text2)'};display:flex;gap:8px"><span>${label}</span><span style="color:var(--text3);font-weight:500">${items.length} school${items.length===1?'':'s'}${items.filter(r=>r.current).length?` · ${items.filter(r=>r.current).length} reminder${items.filter(r=>r.current).length===1?'':'s'} reached`:''}</span></div>`;
   if(!list.length){
-    body=`<div style="padding:24px;text-align:center;color:var(--text3);font-size:12px">No upcoming schools match these filters.${fStage?' Schools appear under a reminder once its date has been reached.':''}</div>`;
+    body=`<div style="padding:24px;text-align:center;color:var(--text3);font-size:12px">No upcoming schools match these filters.${sel.length?' Schools appear under a reminder once its date has been reached.':''}</div>`;
   }else if(group==='team'){
     const keys=[...TEAMS.map(t=>t.code),''];
     keys.forEach(k=>{
       const items=list.filter(r=>(r.s.team||'')===k);
       if(!items.length)return;
-      body+=groupHdr(k?escapeHtml(k):'No team assigned',k?getTeamColor(k):'',items)+items.map(r=>remRowHtml(r,today)).join('');
+      body+=groupHdr(k?escapeHtml(k):'No team assigned',k?getTeamColor(k):'',items)+items.map(r=>remRowHtml(r,today,show)).join('');
     });
   }else if(group==='term'){
     [...TERMS[yr].map((t,i)=>i),-1].forEach(k=>{
       const items=list.filter(r=>r.termIdx===k);
       if(!items.length)return;
-      body+=groupHdr(k>=0?`${TERMS[yr][k].name} · ${d2s(TERMS[yr][k].s)} – ${d2s(TERMS[yr][k].e)}`:'Holiday / outside term','',items)+items.map(r=>remRowHtml(r,today)).join('');
+      body+=groupHdr(k>=0?`${TERMS[yr][k].name} · ${d2s(TERMS[yr][k].s)} – ${d2s(TERMS[yr][k].e)}`:'Holiday / outside term','',items)+items.map(r=>remRowHtml(r,today,show)).join('');
     });
   }else{
-    body=list.map(r=>remRowHtml(r,today)).join('');
+    body=list.map(r=>remRowHtml(r,today,show)).join('');
   }
   return`<div class="notif-panel"><div class="notif-header" style="background:rgba(79,142,247,.1);color:var(--accent)">🔔 Reminders — 2 months · 1 month · 2 weeks · 1 week before start (${list.length}${list.length!==all.length?' of '+all.length:''} schools${dueN?` · ${dueN} with a reminder reached`:''})</div>${bar}${body}</div>`;
+}
+// ── MY WEEK (phone-friendly agenda) + calendar file (.ics) ──────────────────
+function setAgendaTeam(v){state.agendaTeam=v;try{localStorage.setItem('yphs_my_team',v);}catch(e){}render();}
+function infoFor(x){return schoolsInfo.find(i=>infoYear(i)===x.year&&normName(i.name)===normName(x.name))||{};}
+function agendaCard(x){
+  const info=infoFor(x),tc=getTeamColor(x.team);
+  const enr=[1,2,3,4,5,6].map(p=>({p,e:parseInt(info['p'+p+'e'])||0})).filter(v=>v.e);
+  const total=enr.reduce((a,v)=>a+v.e,0);
+  const addr=[info.address,info.postal].filter(Boolean).join(' ');
+  const map=info.lat&&info.lng?`https://www.google.com/maps/search/?api=1&query=${info.lat},${info.lng}`:(addr?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`:'');
+  const contact=x.contact||info.contact||'',phone=x.phone||info.phone||'';
+  const tel=String(phone).replace(/[^0-9+]/g,'');
+  const annex=/^https:\/\//.test(info.annexUrl||'')?info.annexUrl:'';
+  const lk='color:var(--accent);text-decoration:none;display:inline-block;padding:6px 0;margin-right:14px';
+  const li=liaisonText(x);
+  return`<div style="background:var(--surface);border:1px solid var(--border);border-left:4px solid ${tc};border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:14px;line-height:1.5">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">${escapeHtml(x.name)}</b>
+      <span class="status-chip" style="background:${getStatusColor(x.status)}22;color:${getStatusColor(x.status)}">${escapeHtml(x.status||'')}</span></div>
+    <div style="color:var(--text2)"><span style="color:${tc};font-weight:700">${escapeHtml(teamLabel(x))}</span> · ${dFull(x.plannedStart)}${x.plannedEnd&&x.plannedEnd!==x.plannedStart?' – '+dFull(x.plannedEnd):''}</div>
+    ${li?`<div>🤝 <b>Liaison:</b> ${escapeHtml(li)}</div>`:''}
+    ${addr?`<div>📍 ${escapeHtml(addr)}</div>`:''}
+    ${enr.length?`<div style="font-family:'JetBrains Mono',monospace;font-size:12px">👦 ${enr.map(v=>`P${v.p} ${v.e}`).join(' · ')} · <b>Total ${total}</b></div>`:''}
+    ${contact||phone?`<div>👤 ${escapeHtml(contact)} ${phone?`<a href="tel:${escapeHtml(tel)}" style="${lk}">${escapeHtml(phone)}</a>`:''}</div>`:''}
+    ${x.notes?`<div style="margin-top:4px;font-weight:600">💬 ${escapeHtml(x.notes)}</div>`:''}
+    <div style="margin-top:4px">${map?`<a href="${map}" target="_blank" rel="noopener" style="${lk}">🗺 Directions</a>`:''}${annex?`<a href="${escapeHtml(annex)}" target="_blank" rel="noopener" style="${lk}">📄 Annex</a>`:''}</div>
+  </div>`;
+}
+function renderAgenda(){
+  if(state.agendaTeam===undefined){try{state.agendaTeam=localStorage.getItem('yphs_my_team')||'';}catch(e){state.agendaTeam='';}}
+  const team=state.agendaTeam;
+  const today=new Date();today.setHours(0,0,0,0);
+  const day=864e5,mon=new Date(today.getTime()-((today.getDay()+6)%7)*day);
+  const wkEnd=new Date(mon.getTime()+6*day),nextEnd=new Date(mon.getTime()+13*day);
+  const live=schools.filter(x=>x.name&&x.plannedStart&&x.plannedEnd&&x.status!=='Declined'&&(!team||x.team===team));
+  const span=x=>[dateOnly(x.plannedStart),dateOnly(x.plannedEnd)];
+  const secs=[
+    ['Today',live.filter(x=>{const[a,b]=span(x);return a<=today&&b>=today;})],
+    ['Later this week',live.filter(x=>{const[a,b]=span(x);return a>today&&a<=wkEnd;})],
+    ['Next week',live.filter(x=>{const[a,b]=span(x);return a>wkEnd&&a<=nextEnd;})]
+  ].map(([t,l])=>[t,l.sort((p,q)=>new Date(p.plannedStart)-new Date(q.plannedStart))]);
+  const opt=(v,l)=>`<option value="${v}" ${team===v?'selected':''}>${l}</option>`;
+  const unconf=secs.reduce((n,[,l])=>n+l.filter(x=>x.status!=='Accepted').length,0);
+  const body=secs.map(([t,l])=>`<div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:16px 0 8px">${t} · ${l.length}</div>${l.length?l.map(agendaCard).join(''):'<div style="color:var(--text3);font-size:13px;padding:4px 0">Nothing scheduled.</div>'}`).join('');
+  return`<div style="max-width:720px;margin:0 auto">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="filter-select" onchange="setAgendaTeam(this.value)" style="font-size:14px;padding:8px">${opt('','All teams')}${TEAMS.map(t=>opt(t.code,t.code)).join('')}</select>
+      <button class="btn btn-ghost btn-sm" onclick="exportICS()" title="Calendar file for Outlook / Google Calendar / Apple Calendar — screenings and liaison meetings for the team chosen">📅 Add to my calendar (.ics)</button>
+      ${unconf?`<span style="font-size:12px;color:#C8A020">⚠ ${unconf} not yet confirmed</span>`:''}
+    </div>${body}</div>`;
+}
+function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');}
+function icsFold(l){const o=[];while(l.length>73){o.push(l.slice(0,73));l=' '+l.slice(73);}o.push(l);return o.join('\r\n');}
+function exportICS(){
+  const team=state.agendaTeam||'',yr=state.year;
+  const list=schools.filter(x=>x.year===yr&&x.name&&x.plannedStart&&x.plannedEnd&&x.status!=='Declined'&&(!team||x.team===team));
+  if(!list.length){toast('No screenings to export for this team','#C84040');return;}
+  const d8=v=>ymd(v).replace(/-/g,''),stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const ev=[];
+  list.forEach(x=>{
+    const info=infoFor(x),loc=[info.address,info.postal].filter(Boolean).join(' ');
+    const end=new Date(dateOnly(x.plannedEnd).getTime()+864e5);
+    const desc=[`Status: ${x.status||''}`,(x.contact||info.contact)?`Contact: ${x.contact||info.contact} ${x.phone||info.phone||''}`:'',x.notes?`Notes: ${x.notes}`:''].filter(Boolean).join('\n');
+    ev.push(['BEGIN:VEVENT',`UID:${x.id}-screening@yphs`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${d8(x.plannedStart)}`,`DTEND;VALUE=DATE:${d8(end)}`,
+      `SUMMARY:${icsEsc(`${x.name} — screening (${teamLabel(x)})`)}`,loc?`LOCATION:${icsEsc(loc)}`:'',`DESCRIPTION:${icsEsc(desc)}`,'END:VEVENT'].filter(Boolean));
+    const m=String(x.liaisonDate||'').match(/^(\d{4})-(\d{2})-(\d{2})$/),t=String(x.liaisonTime||'').match(/^(\d{2}):(\d{2})$/);
+    if(m&&t){ // Singapore time (UTC+8, no daylight saving) converted to UTC
+      const u=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+t[1]-8,+t[2])).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+      ev.push(['BEGIN:VEVENT',`UID:${x.id}-liaison@yphs`,`DTSTAMP:${stamp}`,`DTSTART:${u}`,'DURATION:PT1H',`SUMMARY:${icsEsc(`Liaison: ${x.name} (${teamLabel(x)})`)}`,loc?`LOCATION:${icsEsc(loc)}`:'','END:VEVENT'].filter(Boolean));
+    }
+  });
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//YPHS Scheduler//EN','CALSCALE:GREGORIAN',`X-WR-CALNAME:YPHS ${team||'All teams'} ${yr}`,...ev.flat(),'END:VCALENDAR'];
+  const url=URL.createObjectURL(new Blob([lines.map(icsFold).join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=`YPHS_${team||'All'}_${yr}.ics`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast(`Calendar file downloaded (${list.length} screenings) ✓`,'#3D9E6A');
 }
 function renderNotifications(){
   const alerts=getPendingAlerts();
@@ -2094,16 +2212,17 @@ function infoDateCell(entries,field){
 }
 function exportInfoCSV(){
   const yr=state.year;
-  const list=infoOfYear(yr).filter(x=>x.name);
+  const list=infoView(yr).list.filter(m=>m.named);
   if(!list.length){toast('No schools to export','#C84040');return;}
   const hdr=['School Name','Address','Postal','Contact Person','Phone','Email','Team','Sub-team','Status','Start Date','End Date','Days',
     ...[1,2,3,4,5,6].flatMap(p=>[`P${p} Cls`,`P${p} Enr`]),'Total Enr'];
   const rows=[];
-  list.forEach(x=>{
-    const total=[1,2,3,4,5,6].reduce((a,p)=>a+(parseInt(x['p'+p+'e'])||0),0)||'';
+  list.forEach(m=>{
+    const x=m.s;
+    const total=m.total||'';
     const tail=[...[1,2,3,4,5,6].flatMap(p=>[x['p'+p+'c']||'',x['p'+p+'e']||'']),total];
     const base=[x.name,x.address||'',x.postal||'',x.contact||'',x.phone||'',x.email||''];
-    const entries=infoScheduleEntries(x);
+    const entries=m.shown;
     if(!entries.length){rows.push([...base,'','','','','','',...tail]);return;}
     // A school scheduled more than once (e.g. HMG and SCP on different dates) gets one row per booking
     entries.forEach(e=>rows.push([...base,e.team||'',getSub(e),e.status||'',ymd(e.plannedStart),ymd(e.plannedEnd),netDays(e.plannedStart,e.plannedEnd,yr)||'',...tail]));
@@ -2116,37 +2235,89 @@ function exportInfoCSV(){
   setTimeout(()=>URL.revokeObjectURL(url),1000);
   toast('Schools Info CSV downloaded ✓','#3D9E6A');
 }
+// Term tabs + sorting for Schools Info. Rows are always addressed by their real index in schoolsInfo,
+// so filtering/sorting what is shown never changes which school an edit or delete applies to.
+function setInfoTerm(k){state.infoTerm=k;render();}
+function setInfoSort(v){state.infoSort=v;render();}
+function infoView(yr){
+  const T=TERMS[yr]||[];
+  const termOf=e=>{const t=getTerm(new Date(e.plannedStart),yr);return t?T.indexOf(t):-1;};
+  const meta=[];
+  schoolsInfo.forEach((x,i)=>{
+    if(infoYear(x)!==yr)return;
+    const named=!!(x.name&&String(x.name).trim());
+    const all=named?infoScheduleEntries(x):[];
+    meta.push({i,s:x,named,all,shown:all,total:[1,2,3,4,5,6].reduce((a,p)=>a+(parseInt(x['p'+p+'e'])||0),0)});
+  });
+  const cnt={all:0,none:0,hol:0};T.forEach((_,k)=>cnt[k]=0);
+  meta.forEach(m=>{
+    if(!m.named)return;
+    cnt.all++;
+    if(!m.all.length){cnt.none++;return;}
+    new Set(m.all.map(termOf)).forEach(k=>{if(k<0)cnt.hol++;else cnt[k]++;});
+  });
+  const sel=state.infoTerm||'';
+  let list=meta;
+  if(sel!==''){
+    list=meta.filter(m=>{
+      if(!m.named)return false;
+      if(sel==='none'){m.shown=[];return !m.all.length;}
+      const k=sel==='hol'?-1:parseInt(sel);
+      m.shown=m.all.filter(e=>termOf(e)===k);
+      return m.shown.length>0;
+    });
+  }
+  const sort=state.infoSort||'';
+  if(sort){
+    const key=sort.startsWith('start')?(m=>m.shown.length?new Date(m.shown[0].plannedStart).getTime():null):(m=>m.total||null);
+    const dir=sort.endsWith('desc')?-1:1;
+    list=[...list].sort((a,b)=>{
+      if(a.named!==b.named)return a.named?-1:1;
+      const ka=key(a),kb=key(b);
+      if(ka===null&&kb===null)return 0;
+      if(ka===null)return 1;
+      if(kb===null)return -1;
+      return (ka-kb)*dir;
+    });
+  }
+  return{T,cnt,list,sel,sort};
+}
 function renderSchoolsDirectory(){
   const ed=state.isEditor,yr=state.year;
   while(infoOfYear(yr).length<30)schoolsInfo.push({year:yr});
-  const yearIdx=[];schoolsInfo.forEach((x,k)=>{if(infoYear(x)===yr)yearIdx.push(k);});
-  let rows=yearIdx.map((i,n)=>{const s=schoolsInfo[i];
-    const fields=(key,ph,w='60px',mono=true)=>`<input class="info-input" style="width:${w};${mono?"font-family:'JetBrains Mono',monospace;":''}" value="${s[key]||''}" placeholder="${ph}" ${ed?`onchange="updateInfo(${i},'${key}',this.value)"`:'readonly'}>`;
+  const V=infoView(yr);
+  const rows=V.list.map((m,n)=>{const s=m.s,i=m.i;
+    const fields=(key,ph,w='60px',mono=true)=>`<input class="info-input" style="width:${w};${mono?"font-family:'JetBrains Mono',monospace;":''}" value="${escapeHtml(s[key]||'')}" placeholder="${ph}" ${ed?`onchange="updateInfo(${i},'${key}',this.value)"`:'readonly'}>`;
     const dupI=isInfoDup(i);
     return`<tr data-info-i="${i}"${dupI?' class="dup-row"':''}>
       <td style="color:var(--text3);font-size:10px;font-family:'JetBrains Mono',monospace">${n+1}</td>
       <td style="white-space:nowrap">${fields('name','School name','180px',false)}<span class="info-dup-slot">${dupI?dupBadge(infoDupTitle(i)):''}</span></td>
-      <td style="font-family:'JetBrains Mono',monospace;font-size:11px">${infoDateCell(infoScheduleEntries(s),'plannedStart')}</td>
-      <td style="font-family:'JetBrains Mono',monospace;font-size:11px">${infoDateCell(infoScheduleEntries(s),'plannedEnd')}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:11px">${infoDateCell(m.shown,'plannedStart')}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:11px">${infoDateCell(m.shown,'plannedEnd')}</td>
       <td>${fields('address','Address','180px',false)}</td>
       <td>${fields('postal','000000','68px')}</td>
       <td>${fields('contact','Contact','110px',false)}</td>
       <td>${fields('phone','Phone','90px')}</td>
       <td>${fields('email','Email','130px',false)}</td>
       ${[1,2,3,4,5,6].map(p=>`<td style="text-align:center">${fields('p'+p+'c','0','36px')}</td><td style="text-align:center">${fields('p'+p+'e','0','44px')}</td>`).join('')}
-      <td style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);text-align:center">${[1,2,3,4,5,6].reduce((a,p)=>a+(parseInt(s['p'+p+'e'])||0),0)||''}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);text-align:center">${m.total||''}</td>
       <td style="text-align:center;white-space:nowrap">${s.lat&&s.lng?`<span title="Located on map" style="color:#3D9E6A">📍</span>`:ed?`<button class="btn btn-ghost btn-sm" onclick="locateSchool(${i})" title="Find this school on the map">📍</button>`:''}${ed&&s.name?`<button class="btn btn-ghost btn-sm" onclick="deleteInfoRow(${i})" title="Delete this school" style="color:#C84040">🗑</button>`:''}</td>
     </tr>`;
   }).join('');
-  return`<div style="margin-bottom:12px;display:flex;align-items:center;gap:10px">
-    <span style="font-size:12px;color:var(--text2)">${infoOfYear(yr).filter(s=>s.name).length} schools in the ${yr} database</span>
-    <button class="btn btn-ghost btn-sm" onclick="exportInfoCSV()" style="margin-left:auto" title="Download this year's Schools Info, with calendar start/end dates, as CSV">⬇ Download CSV</button>
+  const tabDefs=[{k:'',label:'All terms',n:V.cnt.all},...V.T.map((t,k)=>({k:String(k),label:t.name,n:V.cnt[k]})),...(V.cnt.hol?[{k:'hol',label:'Holiday',n:V.cnt.hol}]:[]),{k:'none',label:'Not scheduled',n:V.cnt.none}];
+  const termTabs=`<div class="view-tabs" style="margin-bottom:10px;flex-wrap:wrap" title="Terms are taken from each school's start date on the calendar">${tabDefs.map(t=>`<div class="view-tab ${V.sel===t.k?'active':''}" onclick="setInfoTerm('${t.k}')">${escapeHtml(t.label)} <span style="opacity:.6;font-size:10px">${t.n}</span></div>`).join('')}</div>`;
+  const so=(v,l)=>`<option value="${v}" ${V.sort===v?'selected':''}>${l}</option>`;
+  const named=infoOfYear(yr).filter(x=>x.name).length;
+  return termTabs+`<div style="margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <span style="font-size:12px;color:var(--text2)">${V.sel!==''?`${V.list.length} of ${named}`:named} schools in the ${yr} database</span>
+    <select class="filter-select" onchange="setInfoSort(this.value)" title="Sort the table">${so('','Sort: as entered')}${so('start-asc','Start date — earliest first')}${so('start-desc','Start date — latest first')}${so('enr-asc','Total enrollment — lowest first')}${so('enr-desc','Total enrollment — highest first')}</select>
+    <button class="btn btn-ghost btn-sm" onclick="exportInfoCSV()" style="margin-left:auto" title="Download what is shown (term tab and sort order) as CSV">⬇ Download CSV</button>
     ${ed?`<button class="btn btn-primary btn-sm" onclick="addInfoRow()">+ Add Row</button>`:''}
   </div>
   <div class="data-table" style="overflow-x:auto"><table>
     <thead><tr><th>#</th><th>School Name</th><th title="From the calendar">Start Date</th><th title="From the calendar">End Date</th><th>Address</th><th>Postal</th><th>Contact Person</th><th>Phone</th><th>Email</th>
     ${[1,2,3,4,5,6].map(p=>`<th>P${p} Cls</th><th>P${p} Enr</th>`).join('')}<th>Total Enr</th><th>Actions</th></tr></thead>
-    <tbody>${rows}</tbody>
+    <tbody>${rows||`<tr><td colspan="23" style="text-align:center;padding:28px;color:var(--text3)">No schools in this view.</td></tr>`}</tbody>
   </table></div>`;
 }
 function addInfoRow(){if(!state.isEditor)return;schoolsInfo.push({year:state.year});saveInfo();render();}
