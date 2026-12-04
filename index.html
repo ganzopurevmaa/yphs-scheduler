@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>YPHS Health Screening Scheduler</title>
-<!-- BUILD MARKER: v2026-09-11-fixes43 — if you can't find this exact string with
+<!-- BUILD MARKER: v2026-09-11-fixes45 — if you can't find this exact string with
      Ctrl/Cmd+F while viewing the page source, you are opening a stale/old copy
      of this file, not the latest one. -->
 <style>
@@ -49,6 +49,14 @@ body{background:var(--bg);color:var(--text);overflow:hidden;}
 .team-org{font-size:10px;color:var(--text3);margin-left:auto;}
 /* MAIN */
 #main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+#menu-btn{display:none;}
+#menu-scrim{display:none;}
+@media(max-width:768px){
+  #sidebar{position:fixed;left:0;top:0;bottom:0;z-index:300;transform:translateX(-100%);transition:transform .2s ease;overflow-y:auto;box-shadow:4px 0 24px rgba(0,0,0,.4);}
+  body.menu-open #sidebar{transform:none;}
+  #menu-btn{display:inline-flex;}
+  body.menu-open #menu-scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:250;}
+}
 #topbar{height:52px;min-height:52px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 18px;gap:10px;}
 .topbar-title{font-weight:600;font-size:15px;color:var(--text);flex:1;}
 .topbar-right{display:flex;align-items:center;gap:8px;}
@@ -261,6 +269,7 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
 <body>
 <div id="app" style="display:none">
 <!-- SIDEBAR -->
+<div id="menu-scrim" onclick="toggleMenu()"></div>
 <div id="sidebar">
   <div class="sidebar-logo">
     <div class="logo-tag">YPHS · Singapore</div>
@@ -298,6 +307,7 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
 <!-- MAIN -->
 <div id="main">
   <div id="topbar">
+    <button class="btn-icon" id="menu-btn" onclick="toggleMenu()" aria-label="Menu" title="Menu">☰</button>
     <div class="topbar-title" id="topbar-title">Calendar</div>
     <div class="topbar-right">
       <input class="search-box" type="text" id="search-box" placeholder="Search schools…" oninput="onSearch(this.value)" style="display:none">
@@ -308,7 +318,7 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
       <button class="btn-icon" onclick="downloadBackup()" title="Download a full backup (JSON)" id="backup-btn" style="display:none">💾</button>
       <button class="btn-icon" onclick="openPdfModal()" title="Export calendar as PDF (by team)" id="pdf-btn" style="display:none">🖨</button>
       <div class="lock-badge" id="lock-badge" onclick="showPinModal()">🔒 View only</div>
-      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes43</div>
+      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes45</div>
       <button class="btn btn-primary btn-sm" id="add-btn" onclick="showAddSchool()" style="display:none">+ Add School</button>
     </div>
   </div>
@@ -455,7 +465,7 @@ let SITE_PASSWORD = localStorage.getItem('yphs_site_pw') || 'YPHS2026';
 let EDITOR_PIN    = localStorage.getItem('yphs_editor_pin') || '2027';
 // Keep PIN alias for backward compatibility with existing checkPin() calls
 const SHEET_ID='11MDEThuNiyEiZaKh6Yqt-CdwXG5K0V1IfBI4T9Mhli8';
-const BUILD_VERSION='v2026-09-11-fixes43';
+const BUILD_VERSION='v2026-09-11-fixes45';
 // If a newer version of this page has been deployed, this tab is running old code
 // against possibly-newer data. Saving from it could overwrite other people's work
 // (or drop columns added by the update), so it is blocked until the page is refreshed.
@@ -882,7 +892,7 @@ function liaisonText(s){
 function schoolToRow(s){
   return[s.id||'',s.year||'',s.name||'',s.team||'',s.status||'',
          s.plannedStart||'',s.plannedEnd||'','','',
-         s.contact||'',s.phone||'',s.email||'',s.notes||'',getSub(s),s.daysRequired||'',s.locked?'1':'',s.liaisonDate||'',s.liaisonTime||''];
+         s.contact||'',s.phone||'',s.email||'',s.notes||'',getSub(s),s.daysRequired||'',s.locked?'1':'',s.liaisonDate||'',s.liaisonTime||'',s.infoId||''];
 }
 function rowToSchool(r){
   if(!r[0]&&!r[2])return null;
@@ -897,13 +907,13 @@ function rowToSchool(r){
          sub:SUB_TEAMS.includes(r[13])?r[13]:'BOTH',
          daysRequired:parseInt(r[14])||null,
          locked:r[15]==='1'||String(r[15]).toLowerCase()==='true',
-         liaisonDate:normLiaisonDate(r[16]),liaisonTime:normLiaisonTime(r[17])};
+         liaisonDate:normLiaisonDate(r[16]),liaisonTime:normLiaisonTime(r[17]),infoId:r[18]||''};
 }
 function infoToRow(s){
   return[s.name||'',s.address||'',s.postal||'',s.contact||'',s.phone||'',s.email||'',
          s.p1c||'',s.p1e||'',s.p2c||'',s.p2e||'',s.p3c||'',s.p3e||'',
          s.p4c||'',s.p4e||'',s.p5c||'',s.p5e||'',s.p6c||'',s.p6e||'',
-         s.lat||'',s.lng||'',s.annexUrl||'',s.annexFilename||'',s.annexUploadedAt||'',infoYear(s)];
+         s.lat||'',s.lng||'',s.annexUrl||'',s.annexFilename||'',s.annexUploadedAt||'',infoYear(s),s.uid||''];
 }
 function rowToInfo(r){
   return{name:r[0]||'',address:r[1]||'',postal:r[2]||'',contact:r[3]||'',phone:r[4]||'',email:r[5]||'',
@@ -911,7 +921,7 @@ function rowToInfo(r){
          p4c:r[12]||'',p4e:r[13]||'',p5c:r[14]||'',p5e:r[15]||'',p6c:r[16]||'',p6e:r[17]||'',
          lat:r[18]?parseFloat(r[18]):null,lng:r[19]?parseFloat(r[19]):null,
          annexUrl:r[20]||'',annexFilename:r[21]||'',annexUploadedAt:r[22]||'',
-         year:parseInt(r[23])||2026};
+         year:parseInt(r[23])||2026,uid:r[24]||''};
 }
 
 async function loadFromSheets(){
@@ -919,8 +929,8 @@ async function loadFromSheets(){
   try{
     // Load all 3 tabs in parallel
     const [sRes,iRes,lRes,boRes,holRes]=await Promise.all([
-      gFetch(`/values/${TAB_SCHOOLS}!A2:R`),
-      gFetch(`/values/${TAB_INFO}!A2:X`),
+      gFetch(`/values/${TAB_SCHOOLS}!A2:S`),
+      gFetch(`/values/${TAB_INFO}!A2:Y`),
       gFetch(`/values/${TAB_LOG}!A2:B`),
       gFetch(`/values/Blockouts!A2:D`).catch(()=>({values:[]})),
       gFetch(`/values/CustomHols!A2:E`).catch(()=>({values:[]})),
@@ -984,12 +994,12 @@ async function saveAllToSheets(){
   try{
     const writes=[];
     if(toWrite.has('schools')){
-      const sRows=[['id','year','name','team','status','start','end','','','contact','phone','email','notes','sub','daysRequired','locked','liaisonDate','liaisonTime'],
+      const sRows=[['id','year','name','team','status','start','end','','','contact','phone','email','notes','sub','daysRequired','locked','liaisonDate','liaisonTime','infoId'],
         ...schools.map(schoolToRow)];
       writes.push(writeTab(TAB_SCHOOLS, sRows));
     }
     if(toWrite.has('info')){
-      const iRows=[['name','address','postal','contact','phone','email','p1c','p1e','p2c','p2e','p3c','p3e','p4c','p4e','p5c','p5e','p6c','p6e','lat','lng','annexUrl','annexFilename','annexUploadedAt','year'],
+      const iRows=[['name','address','postal','contact','phone','email','p1c','p1e','p2c','p2e','p3c','p3e','p4c','p4e','p5c','p5e','p6c','p6e','lat','lng','annexUrl','annexFilename','annexUploadedAt','year','uid'],
         ...schoolsInfo.filter(infoHasContent).map(infoToRow)];
       writes.push(writeTab(TAB_INFO, iRows));
     }
@@ -1256,7 +1266,9 @@ function toggleTheme(){
 }
 
 // ── NAVIGATION ─────────────────────────────────────────────────────────────
+function toggleMenu(){document.body.classList.toggle('menu-open');}
 function setView(v){
+  document.body.classList.remove('menu-open');
   state.view=v;
   document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
   document.getElementById('nav-'+v)?.classList.add('active');
@@ -1268,6 +1280,7 @@ function onSearch(v){state.search=v.toLowerCase();render();}
 
 // ── RENDER ─────────────────────────────────────────────────────────────────
 function render(){
+  ensureIds();
   dupCache=null;
   hideTooltip(); // a redraw removes the bar under the mouse, so its tooltip must not be left behind
   const titles={calendar:`Calendar — ${MONTHS[state.month]} ${state.year}`,details:`Details — ${state.year}`,dashboard:`Dashboard — ${state.year}`,notifications:'🔔 Alerts',agenda:'🩺 My Week',whatsapp:'💬 WhatsApp Summary',schools:`Schools Info — ${state.year}`,map:`🗺️ School Locations — ${state.year}`,archive:`Archive — ${state.year}`,log:'Activity Log',settings:'⚙️ Settings — Holidays & Block-out Dates'};
@@ -1280,7 +1293,7 @@ function render(){
   }
   else if(state.view==='agenda')c.innerHTML=renderAgenda();
   else if(state.view==='details')c.innerHTML=renderDetails();
-  else if(state.view==='dashboard')c.innerHTML=renderDashboard();
+  else if(state.view==='dashboard')c.innerHTML=renderDashboard()+renderMgrSummary();
   else if(state.view==='notifications')c.innerHTML=renderNotifications();
   else if(state.view==='whatsapp')c.innerHTML=renderWhatsApp();
   else if(state.view==='schools')c.innerHTML=renderSchools();
@@ -1641,6 +1654,48 @@ function renderDetails(){
 function sortBy(col){if(state.sortCol===col)state.sortDir*=-1;else{state.sortCol=col;state.sortDir=1;}render();}
 
 // ── DASHBOARD ──────────────────────────────────────────────────────────────
+function renderMgrSummary(){
+  const yr=state.year,T=TERMS[yr]||[];
+  const live=y=>schools.filter(x=>x.year===y&&x.name&&x.plannedStart&&x.plannedEnd&&x.status!=='Declined');
+  const termOf=x=>{const t=getTerm(new Date(x.plannedStart),yr);return t?T.indexOf(t):-1;};
+  const ys=live(yr);
+  const cell=(t,k)=>new Set(ys.filter(x=>x.team===t&&termOf(x)===k).map(x=>x.infoId||normName(x.name))).size;
+  const rows=TEAMS.map(t=>`<tr><td style="color:${getTeamColor(t.code)};font-weight:700">${t.code}</td>${T.map((_,k)=>`<td style="text-align:center">${cell(t.code,k)||'·'}</td>`).join('')}<td style="text-align:center">${cell(t.code,-1)||'·'}</td><td style="text-align:center;font-weight:700">${new Set(ys.filter(x=>x.team===t.code).map(x=>x.infoId||normName(x.name))).size}</td></tr>`).join('');
+  const notSched=infoOfYear(yr).filter(i=>i.name&&!infoScheduleEntries(i).length);
+  const yoy=[2026,2027,2028].map(y=>{const l=live(y);if(!l.length)return'';
+    const n=new Set(l.map(x=>x.infoId||normName(x.name))).size,acc=l.filter(x=>x.status==='Accepted').length;
+    return`<tr${y===yr?' style="font-weight:700"':''}><td>${y}</td><td style="text-align:center">${n}</td><td style="text-align:center">${acc} (${Math.round(acc/l.length*100)}%)</td><td style="text-align:center">${l.reduce((a,x)=>a+(netDays(x.plannedStart,x.plannedEnd,y)||0),0)}</td></tr>`;}).join('');
+  const th='style="text-align:center"';
+  return`<div class="chart-card" style="margin-top:16px"><div class="chart-title">Management summary — ${yr}</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><span style="font-size:12px;color:var(--text2)">Monthly report (PDF):</span>
+      <select class="filter-select" id="mgr-month">${MONTHS.map((m,i)=>`<option value="${i}" ${i===(state.mgrMonth??new Date().getMonth())?'selected':''}>${m} ${yr}</option>`).join('')}</select>
+      <button class="btn btn-primary btn-sm" onclick="exportMonthlyPDF()">🖨 Export</button></div>
+    <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:10px 0 6px">Schools by team and term (by start date, excluding Declined)</div>
+    <div class="data-table" style="overflow-x:auto"><table><thead><tr><th>Team</th>${T.map(t=>`<th ${th}>${t.name}</th>`).join('')}<th ${th}>Holiday</th><th ${th}>Total</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:14px 0 6px">Year on year</div>
+    <div class="data-table"><table><thead><tr><th>Year</th><th ${th}>Schools</th><th ${th}>Accepted</th><th ${th}>Screening days</th></tr></thead><tbody>${yoy||'<tr><td colspan="4">No data</td></tr>'}</tbody></table></div>
+    <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:14px 0 6px">In Schools Info but not yet on the calendar (${notSched.length})</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px">${notSched.length?notSched.map(i=>`<span style="background:var(--surface2);border-radius:10px;padding:3px 9px">${escapeHtml(i.name)}</span>`).join(''):'<span style="color:var(--text3)">Every school in Schools Info is scheduled.</span>'}</div></div>`;
+}
+function exportMonthlyPDF(){
+  const yr=state.year,m=parseInt(document.getElementById('mgr-month').value);state.mgrMonth=m;
+  const win=window.open('','_blank');
+  if(!win){toast('Allow pop-ups for this site to export the PDF','#C87020');return;}
+  const list=schools.filter(x=>x.year===yr&&x.name&&x.plannedStart&&new Date(x.plannedStart).getMonth()===m)
+    .sort((a,b)=>new Date(a.plannedStart)-new Date(b.plannedStart));
+  const st={};list.forEach(x=>st[x.status]=(st[x.status]||0)+1);
+  const days=x=>netDays(x.plannedStart,x.plannedEnd,yr)||0;
+  const teamRows=TEAMS.map(t=>{const l=list.filter(x=>x.team===t.code&&x.status!=='Declined');return l.length?`<tr><td>${t.code}</td><td>${new Set(l.map(x=>x.infoId||normName(x.name))).size}</td><td>${l.reduce((a,x)=>a+days(x),0)}</td></tr>`:'';}).join('');
+  const notSched=infoOfYear(yr).filter(i=>i.name&&!infoScheduleEntries(i).length).length;
+  win.document.write(`<!doctype html><html><head><title>YPHS ${MONTHS[m]} ${yr}</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:18px;color:#111}h1{font-size:16px}h2{font-size:12px;margin:14px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}</style></head><body>
+    <h1>YPHS Health Screening — Monthly report, ${MONTHS[m]} ${yr}</h1>
+    <p>${list.length} school entr${list.length===1?'y':'ies'} starting this month · ${Object.keys(st).map(k=>escapeHtml(k)+': '+st[k]).join(' · ')||'none'} · ${notSched} school${notSched===1?'':'s'} in Schools Info not yet scheduled</p>
+    <h2>By team (excluding Declined)</h2><table><tr><th>Team</th><th>Schools</th><th>Screening days</th></tr>${teamRows||'<tr><td colspan="3">None</td></tr>'}</table>
+    <h2>Schools</h2><table><tr><th>Start</th><th>End</th><th>School</th><th>Team</th><th>Status</th><th>Days</th><th>Liaison</th></tr>
+    ${list.map(x=>`<tr><td>${d2s(x.plannedStart)}</td><td>${d2s(x.plannedEnd)}</td><td>${escapeHtml(x.name)}</td><td>${escapeHtml(teamLabel(x))}</td><td>${escapeHtml(x.status||'')}</td><td>${days(x)}</td><td>${escapeHtml(liaisonText(x))}</td></tr>`).join('')||'<tr><td colspan="7">No schools start this month.</td></tr>'}</table>
+    <p style="color:#666;margin-top:14px">Generated ${new Date().toLocaleDateString('en-SG')}</p><script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
+  win.document.close();
+}
 function renderDashboard(){
   const yr=state.year,ys=schools.filter(s=>s.year===yr&&s.name);
   const total=ys.length,accepted=ys.filter(s=>s.status==='Accepted').length;
@@ -1736,12 +1791,18 @@ function monthsBefore(d,n){
   x.setDate(Math.min(day,new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));
   return x;
 }
+function isPublicHol(d){const x=dateOnly(d);return(PH[x.getFullYear()]||[]).some(h=>dateOnly(h).getTime()===x.getTime());}
+function workdaysBefore(d,n){
+  const x=dateOnly(d);
+  while(n>0){x.setDate(x.getDate()-1);if(isWeekday(x)&&!isPublicHol(x))n--;}
+  return x;
+}
 function daysBefore(d,n){const x=dateOnly(d);x.setDate(x.getDate()-n);return x;}
 const REM_STAGES=[
   {key:'2m',label:'2 months',short:'2 mo',color:'#4F8EF7',calc:d=>monthsBefore(d,2)},
   {key:'1m',label:'1 month',short:'1 mo',color:'#8B7CF6',calc:d=>monthsBefore(d,1)},
   {key:'2w',label:'2 weeks',short:'2 wk',color:'#E8A33D',calc:d=>daysBefore(d,14)},
-  {key:'1w',label:'1 week',short:'1 wk',color:'#E85050',calc:d=>daysBefore(d,7)}
+  {key:'7wd',label:'7 working days',short:'7 wd',color:'#E85050',calc:d=>workdaysBefore(d,7)}
 ];
 function getReminders(yr){
   const today=new Date();today.setHours(0,0,0,0);
@@ -1835,11 +1896,11 @@ function renderReminders(all){
   }else{
     body=list.map(r=>remRowHtml(r,today,show)).join('');
   }
-  return`<div class="notif-panel"><div class="notif-header" style="background:rgba(79,142,247,.1);color:var(--accent)">🔔 Reminders — 2 months · 1 month · 2 weeks · 1 week before start (${list.length}${list.length!==all.length?' of '+all.length:''} schools${dueN?` · ${dueN} with a reminder reached`:''})</div>${bar}${body}</div>`;
+  return`<div class="notif-panel"><div class="notif-header" style="background:rgba(79,142,247,.1);color:var(--accent)">🔔 Reminders — 2 months · 1 month · 2 weeks · 7 working days before start (${list.length}${list.length!==all.length?' of '+all.length:''} schools${dueN?` · ${dueN} with a reminder reached`:''})</div>${bar}${body}</div>`;
 }
 // ── MY WEEK (phone-friendly agenda) + calendar file (.ics) ──────────────────
 function setAgendaTeam(v){state.agendaTeam=v;try{localStorage.setItem('yphs_my_team',v);}catch(e){}render();}
-function infoFor(x){return schoolsInfo.find(i=>infoYear(i)===x.year&&normName(i.name)===normName(x.name))||{};}
+function infoFor(x){return schoolsInfo.find(i=>x.infoId?i.uid===x.infoId:(infoYear(i)===x.year&&normName(i.name)===normName(x.name)))||{};}
 function agendaCard(x){
   const info=infoFor(x),tc=getTeamColor(x.team);
   const enr=[1,2,3,4,5,6].map(p=>({p,e:parseInt(info['p'+p+'e'])||0})).filter(v=>v.e);
@@ -2196,13 +2257,27 @@ function removeAnnexPdf(i){
   saveInfo();toast('PDF link removed');render();
 }
 
+// ── STABLE SCHOOL ID ─────────────────────────────────────────────────────────
+// Each Schools Info row has a uid; each calendar entry stores that uid as infoId. Existing data is linked once by
+// name (ids are derived from year+name, so every viewer gets the same ids); after that a rename can't break the link.
+function hash36(t){let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return Math.abs(h).toString(36);}
+function newUid(){return'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function ensureIds(){
+  const seen=new Set(schoolsInfo.filter(x=>x.uid).map(x=>x.uid)),byKey={};
+  schoolsInfo.forEach(x=>{
+    if(!x.name||!String(x.name).trim())return;
+    if(!x.uid){const base=infoYear(x)+'|'+normName(x.name);let id='S'+hash36(base),n=1;while(seen.has(id))id='S'+hash36(base+'|'+(++n));x.uid=id;seen.add(id);}
+    const k=infoYear(x)+'|'+normName(x.name);if(!byKey[k])byKey[k]=x.uid;
+  });
+  schools.forEach(sc=>{if(!sc.infoId&&sc.name){const id=byKey[(sc.year||2026)+'|'+normName(sc.name)];if(id)sc.infoId=id;}});
+}
 // Start/End dates shown in Schools Info are read straight from the calendar
 // (matched by school name + year), so they always tally with it.
 function infoScheduleEntries(info){
   const key=normName(info&&info.name);
   if(!key)return[];
   const yr=infoYear(info);
-  return schools.filter(x=>x.year===yr&&x.name&&x.plannedStart&&x.plannedEnd&&normName(x.name)===key)
+  return schools.filter(x=>x.year===yr&&x.name&&x.plannedStart&&x.plannedEnd&&(x.infoId?x.infoId===info.uid:normName(x.name)===key))
     .sort((a,b)=>new Date(a.plannedStart)-new Date(b.plannedStart));
 }
 const dFull=d=>d?new Date(d).toLocaleDateString('en-SG',{day:'numeric',month:'short',year:'numeric'}):'';
@@ -2320,7 +2395,7 @@ function renderSchoolsDirectory(){
     <tbody>${rows||`<tr><td colspan="23" style="text-align:center;padding:28px;color:var(--text3)">No schools in this view.</td></tr>`}</tbody>
   </table></div>`;
 }
-function addInfoRow(){if(!state.isEditor)return;schoolsInfo.push({year:state.year});saveInfo();render();}
+function addInfoRow(){if(!state.isEditor)return;schoolsInfo.push({year:state.year,uid:newUid()});saveInfo();render();}
 function deleteInfoRow(i){
   if(!state.isEditor)return;
   const s=schoolsInfo[i];
@@ -2345,6 +2420,11 @@ async function updateInfo(i,k,v){
   }
   saveInfo();
   if(k==='name'){
+    const row=schoolsInfo[i],nm=String(v).trim();
+    if(row.uid&&nm){ // keep linked calendar entries in step with the corrected name
+      const linked=schools.filter(x=>x.infoId===row.uid&&x.name!==nm);
+      if(linked.length){linked.forEach(x=>x.name=nm);save();toast(`Renamed ${linked.length} calendar entr${linked.length===1?'y':'ies'} to match ✓`,'#3D9E6A');render();}
+    }
     refreshInfoDupFlags();
     if(isInfoDup(i))toast(`⚠ "${v}" is already in the ${infoYear(schoolsInfo[i])} Schools Info`,'#C84040');
   }
@@ -2847,6 +2927,8 @@ function saveSchool(){
     liaisonDate:document.getElementById('f-ldate').value||'',
     liaisonTime:document.getElementById('f-ltime').value||'',
   };
+  const linkedInfo=infoOfYear(state.year).find(i=>i.uid&&normName(i.name)===normName(name));
+  school.infoId=linkedInfo?linkedInfo.uid:'';
   if(state.editingId){
     const old=schools.find(s=>s.id===state.editingId);
     // the edit form doesn't carry these, so keep them; a locked school also keeps its team and dates
@@ -2864,7 +2946,7 @@ function saveSchool(){
     addLog(`Added <strong>${escapeHtml(school.name)}</strong> to ${escapeHtml(teamLabel(school))} — ${d2s(school.plannedStart)}`);
   }
   save();closeSchoolModal();
-  toast(state.editingId?'School updated ✓':'School added ✓','#3D9E6A');
+  toast(school.infoId?(state.editingId?'School updated ✓':'School added ✓'):'Saved — this name is not in Schools Info yet, so it is not linked there','#3D9E6A');
   updateNotifBadge();render();
 }
 function closeSchoolModal(){document.getElementById('school-modal').style.display='none';state.editingId=null;}
