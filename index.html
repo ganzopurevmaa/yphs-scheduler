@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>YPHS Health Screening Scheduler</title>
-<!-- BUILD MARKER: v2026-09-11-fixes45 — if you can't find this exact string with
+<!-- BUILD MARKER: v2026-09-11-fixes49 — if you can't find this exact string with
      Ctrl/Cmd+F while viewing the page source, you are opening a stale/old copy
      of this file, not the latest one. -->
 <style>
@@ -318,7 +318,7 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
       <button class="btn-icon" onclick="downloadBackup()" title="Download a full backup (JSON)" id="backup-btn" style="display:none">💾</button>
       <button class="btn-icon" onclick="openPdfModal()" title="Export calendar as PDF (by team)" id="pdf-btn" style="display:none">🖨</button>
       <div class="lock-badge" id="lock-badge" onclick="showPinModal()">🔒 View only</div>
-      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes45</div>
+      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes49</div>
       <button class="btn btn-primary btn-sm" id="add-btn" onclick="showAddSchool()" style="display:none">+ Add School</button>
     </div>
   </div>
@@ -352,6 +352,10 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
     <div style="margin-top:16px;font-size:11px;color:var(--text3)">Contact your coordinator if you need access.</div>
   </div>
 </div>
+
+<!-- SCHOOL PAGE -->
+<div class="modal-bg" id="spage-modal" style="display:none" onclick="if(event.target===this)closeSchoolPage()">
+<div class="modal" id="spage-body" style="max-width:640px;max-height:88vh;overflow-y:auto"></div></div>
 
 <!-- PDF EXPORT MODAL (open to view-only users too) -->
 <div class="modal-bg" id="pdf-modal" style="display:none" onclick="if(event.target===this)closePdfModal()">
@@ -442,9 +446,9 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
 
 <!-- CONTEXT MENU -->
 <div class="ctx-menu" id="ctx-menu" style="display:none">
+  <div class="ctx-item" onclick="ctxStatus('Pending Annex')"><span>📎</span> Pending Annex</div>
   <div class="ctx-item" onclick="ctxStatus('Accepted')"><span>✅</span> Mark Accepted</div>
   <div class="ctx-item" onclick="ctxStatus('Pending Confirmation')"><span>⏳</span> Pending Confirmation</div>
-  <div class="ctx-item" onclick="ctxStatus('Pending Annex')"><span>📎</span> Pending Annex</div>
   <div class="ctx-item" onclick="ctxStatus('Declined')"><span>❌</span> Mark Declined</div>
   <div class="ctx-item" onclick="ctxStatus('SPED School')"><span>🟣</span> SPED School</div>
   <div class="ctx-item" onclick="ctxStatus('To Proposal')"><span>📝</span> To Proposal</div>
@@ -465,7 +469,7 @@ let SITE_PASSWORD = localStorage.getItem('yphs_site_pw') || 'YPHS2026';
 let EDITOR_PIN    = localStorage.getItem('yphs_editor_pin') || '2027';
 // Keep PIN alias for backward compatibility with existing checkPin() calls
 const SHEET_ID='11MDEThuNiyEiZaKh6Yqt-CdwXG5K0V1IfBI4T9Mhli8';
-const BUILD_VERSION='v2026-09-11-fixes45';
+const BUILD_VERSION='v2026-09-11-fixes49';
 // If a newer version of this page has been deployed, this tab is running old code
 // against possibly-newer data. Saving from it could overwrite other people's work
 // (or drop columns added by the update), so it is blocked until the page is refreshed.
@@ -618,7 +622,7 @@ function updatePendingDupWarning(){
 function subsClash(a,b){const x=getSub(a),y=getSub(b);return x==='BOTH'||y==='BOTH'||x===y;}
 const STATUSES=['Pending Confirmation','Pending Annex','Accepted','Declined','SPED School','To Proposal','Requested'];
 // Kept in sync with the --accepted/--pending-c/--pending-a/--declined/--sped CSS vars in :root
-const STA_COLORS={'Accepted':'#3D9E6A','Pending Confirmation':'#C8A020','Pending Annex':'#7BD39A','Declined':'#C84040','SPED School':'#8B6FD6','To Proposal':'#2BA6A0','Requested':'#5C7CFA'};
+const STA_COLORS={'Accepted':'#3D9E6A','Pending Annex':'#7BD39A','Pending Confirmation':'#C8A020','Declined':'#C84040','SPED School':'#8B6FD6','To Proposal':'#2BA6A0','Requested':'#5C7CFA'};
 const STATUS_SHORT={'Pending Confirmation':'Pending','Pending Annex':'Pending Annex','SPED School':'SPED','To Proposal':'Proposal'};
 function statusShort(st){return STATUS_SHORT[st]||st;}
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -913,7 +917,7 @@ function infoToRow(s){
   return[s.name||'',s.address||'',s.postal||'',s.contact||'',s.phone||'',s.email||'',
          s.p1c||'',s.p1e||'',s.p2c||'',s.p2e||'',s.p3c||'',s.p3e||'',
          s.p4c||'',s.p4e||'',s.p5c||'',s.p5e||'',s.p6c||'',s.p6e||'',
-         s.lat||'',s.lng||'',s.annexUrl||'',s.annexFilename||'',s.annexUploadedAt||'',infoYear(s),s.uid||''];
+         s.lat||'',s.lng||'',s.annexUrl||'',s.annexFilename||'',s.annexUploadedAt||'',infoYear(s),s.uid||'',s.chk||''];
 }
 function rowToInfo(r){
   return{name:r[0]||'',address:r[1]||'',postal:r[2]||'',contact:r[3]||'',phone:r[4]||'',email:r[5]||'',
@@ -921,7 +925,7 @@ function rowToInfo(r){
          p4c:r[12]||'',p4e:r[13]||'',p5c:r[14]||'',p5e:r[15]||'',p6c:r[16]||'',p6e:r[17]||'',
          lat:r[18]?parseFloat(r[18]):null,lng:r[19]?parseFloat(r[19]):null,
          annexUrl:r[20]||'',annexFilename:r[21]||'',annexUploadedAt:r[22]||'',
-         year:parseInt(r[23])||2026,uid:r[24]||''};
+         year:parseInt(r[23])||2026,uid:r[24]||'',chk:r[25]||''};
 }
 
 async function loadFromSheets(){
@@ -930,7 +934,7 @@ async function loadFromSheets(){
     // Load all 3 tabs in parallel
     const [sRes,iRes,lRes,boRes,holRes]=await Promise.all([
       gFetch(`/values/${TAB_SCHOOLS}!A2:S`),
-      gFetch(`/values/${TAB_INFO}!A2:Y`),
+      gFetch(`/values/${TAB_INFO}!A2:Z`),
       gFetch(`/values/${TAB_LOG}!A2:B`),
       gFetch(`/values/Blockouts!A2:D`).catch(()=>({values:[]})),
       gFetch(`/values/CustomHols!A2:E`).catch(()=>({values:[]})),
@@ -999,7 +1003,7 @@ async function saveAllToSheets(){
       writes.push(writeTab(TAB_SCHOOLS, sRows));
     }
     if(toWrite.has('info')){
-      const iRows=[['name','address','postal','contact','phone','email','p1c','p1e','p2c','p2e','p3c','p3e','p4c','p4e','p5c','p5e','p6c','p6e','lat','lng','annexUrl','annexFilename','annexUploadedAt','year','uid'],
+      const iRows=[['name','address','postal','contact','phone','email','p1c','p1e','p2c','p2e','p3c','p3e','p4c','p4e','p5c','p5e','p6c','p6e','lat','lng','annexUrl','annexFilename','annexUploadedAt','year','uid','checklist'],
         ...schoolsInfo.filter(infoHasContent).map(infoToRow)];
       writes.push(writeTab(TAB_INFO, iRows));
     }
@@ -1626,7 +1630,7 @@ function renderDetails(){
     const tl=s.plannedStart?termLabel(new Date(s.plannedStart),yr):'';
     rows+=`<tr${isSchedDup(s)?' class="dup-row"':''}>
       <td style="color:var(--text3);font-family:'JetBrains Mono',monospace;font-size:11px">${i+1}</td>
-      <td><div style="font-weight:600">${s.locked?'<span title="Locked in place">🔒</span> ':''}${escapeHtml(s.name)}${isSchedDup(s)?dupBadge(schedDupTitle(s)):''}</div>${tl}</td>
+      <td><div style="font-weight:600">${s.locked?'<span title="Locked in place">🔒</span> ':''}<span style="cursor:pointer;text-decoration:underline dotted" onclick="openSchoolPage('s','${s.id}')" title="Open school page">${escapeHtml(s.name)}</span>${isSchedDup(s)?dupBadge(schedDupTitle(s)):''}</div>${tl}</td>
       <td><span class="team-chip" style="background:${tc}22;color:${tc}">${teamLabel(s)}</span></td>
       <td>${d2s(s.plannedStart)}</td><td>${d2s(s.plannedEnd)}</td>
       <td style="font-size:11px;white-space:nowrap">${liaisonText(s)?`🤝 ${escapeHtml(liaisonText(s))}`:'<span style="color:var(--text3)">—</span>'}</td>
@@ -1663,7 +1667,7 @@ function renderMgrSummary(){
   const rows=TEAMS.map(t=>`<tr><td style="color:${getTeamColor(t.code)};font-weight:700">${t.code}</td>${T.map((_,k)=>`<td style="text-align:center">${cell(t.code,k)||'·'}</td>`).join('')}<td style="text-align:center">${cell(t.code,-1)||'·'}</td><td style="text-align:center;font-weight:700">${new Set(ys.filter(x=>x.team===t.code).map(x=>x.infoId||normName(x.name))).size}</td></tr>`).join('');
   const notSched=infoOfYear(yr).filter(i=>i.name&&!infoScheduleEntries(i).length);
   const yoy=[2026,2027,2028].map(y=>{const l=live(y);if(!l.length)return'';
-    const n=new Set(l.map(x=>x.infoId||normName(x.name))).size,acc=l.filter(x=>x.status==='Accepted').length;
+    const n=new Set(l.map(x=>x.infoId||normName(x.name))).size,acc=l.filter(x=>isConfirmedStatus(x.status)).length;
     return`<tr${y===yr?' style="font-weight:700"':''}><td>${y}</td><td style="text-align:center">${n}</td><td style="text-align:center">${acc} (${Math.round(acc/l.length*100)}%)</td><td style="text-align:center">${l.reduce((a,x)=>a+(netDays(x.plannedStart,x.plannedEnd,y)||0),0)}</td></tr>`;}).join('');
   const th='style="text-align:center"';
   return`<div class="chart-card" style="margin-top:16px"><div class="chart-title">Management summary — ${yr}</div>
@@ -1698,7 +1702,7 @@ function exportMonthlyPDF(){
 }
 function renderDashboard(){
   const yr=state.year,ys=schools.filter(s=>s.year===yr&&s.name);
-  const total=ys.length,accepted=ys.filter(s=>s.status==='Accepted').length;
+  const total=ys.length,accepted=ys.filter(s=>isConfirmedStatus(s.status)).length;
   const byStatus={};STATUSES.forEach(s=>byStatus[s]=ys.filter(x=>x.status===s).length);
   const totalDays=ys.reduce((a,s)=>a+(netDays(s.plannedStart,s.plannedEnd,yr)||0),0);
   // A school with separate HMG and SCP entries (different dates) is still one
@@ -1731,7 +1735,7 @@ function renderDashboard(){
   return`<div class="dash-grid">
     <div class="stat-card"><div class="stat-label">Total Schools</div><div class="stat-val">${total}</div><div class="stat-sub">${yr} schedule</div></div>
     <div class="stat-card"><div class="stat-label">Accepted</div><div class="stat-val" style="color:#5EC98A">${accepted}</div><div class="stat-sub">${total?Math.round(accepted/total*100):0}% of total</div></div>
-    <div class="stat-card"><div class="stat-label">Pending</div><div class="stat-val" style="color:#E8C842">${(byStatus['Pending Confirmation']||0)+(byStatus['Pending Annex']||0)}</div><div class="stat-sub">Awaiting confirmation</div></div>
+    <div class="stat-card"><div class="stat-label">Pending</div><div class="stat-val" style="color:#E8C842">${(byStatus['Pending Confirmation']||0)}</div><div class="stat-sub">Awaiting confirmation</div></div>
     <div class="stat-card"><div class="stat-label">Total Screening Days</div><div class="stat-val">${totalDays}</div><div class="stat-sub">All teams combined</div></div>
     <div class="stat-card"><div class="stat-label">HMG / BOTH Schools</div><div class="stat-val" style="color:#7DD3FC">${hmgOrBothCount}</div><div class="stat-sub">Unique schools — SCP-only excluded, HMG+SCP counted once</div></div>
     ${(()=>{const dd=dupData(yr),ns=dd.schedGroups.length,ni=dd.infoGroups.length,t=ns+ni;
@@ -1841,7 +1845,7 @@ function remRowHtml(r,today,show){
   const tl=r.termIdx>=0?`<span class="term-badge ${TERMS[x.year][r.termIdx].cls}">${TERMS[x.year][r.termIdx].name}</span>`:'';
   return`<div class="notif-item" style="align-items:flex-start">
     ${badge}
-    <div style="flex:1;min-width:0"><div style="font-weight:600">${escapeHtml(x.name)} ${tl}</div>
+    <div style="flex:1;min-width:0"><div style="font-weight:600;cursor:pointer" onclick="openSchoolPage('s','${x.id}')" title="Open school page">${escapeHtml(x.name)} ${tl}</div>
     <div style="font-size:11px;color:var(--text2);margin:2px 0 5px">Starts ${dFull(x.plannedStart)} (${toStart===0?'today':'in '+toStart+'d'}) · <span style="color:${tc}">${escapeHtml(teamLabel(x))}</span></div>
     <div style="display:flex;gap:5px;flex-wrap:wrap">${chips}</div></div>
     <span class="status-chip" style="background:${getStatusColor(x.status)}22;color:${getStatusColor(x.status)}">${escapeHtml(x.status||'')}</span>
@@ -1901,6 +1905,65 @@ function renderReminders(all){
 // ── MY WEEK (phone-friendly agenda) + calendar file (.ics) ──────────────────
 function setAgendaTeam(v){state.agendaTeam=v;try{localStorage.setItem('yphs_my_team',v);}catch(e){}render();}
 function infoFor(x){return schoolsInfo.find(i=>x.infoId?i.uid===x.infoId:(infoYear(i)===x.year&&normName(i.name)===normName(x.name)))||{};}
+// ── SCHOOL PAGE (one place for everything about a school) ───────────────────
+const CHK_ITEMS=[['confirmed','School confirmed'],['annex','Annex received'],['liaison','Liaison date confirmed']];
+function chkDone(info,k,conf){return k==='confirmed'?!!conf:String(info.chk||'').split(',').includes(k);}
+function chkChip(info,conf){
+  if(!info||!info.uid)return'';
+  const n=CHK_ITEMS.filter(([k])=>chkDone(info,k,conf)).length,c=n===CHK_ITEMS.length?'#3D9E6A':n?'#C8A020':'#8A8FA3';
+  return` <span title="Readiness checklist" style="font-size:11px;font-weight:700;color:${c};border:1px solid ${c}66;border-radius:10px;padding:1px 7px;margin-left:6px">✓ ${n}/${CHK_ITEMS.length}</span>`;
+}
+function openSchoolPage(kind,id){state.spage={kind,id};renderSchoolPage();document.getElementById('spage-modal').style.display='flex';}
+function closeSchoolPage(){document.getElementById('spage-modal').style.display='none';}
+function toggleChk(uid,k){
+  if(!state.isEditor)return;
+  const row=schoolsInfo.find(x=>x.uid===uid);if(!row)return;
+  const set=new Set(String(row.chk||'').split(',').filter(Boolean));
+  set.has(k)?set.delete(k):set.add(k);
+  row.chk=[...set].join(',');saveInfo();renderSchoolPage();render();
+}
+function createInfoFor(schoolId){
+  const x=schools.find(v=>v.id===schoolId);if(!x||!state.isEditor)return;
+  const row={year:x.year,name:x.name,uid:newUid(),contact:x.contact||'',phone:x.phone||'',email:x.email||''};
+  schoolsInfo.push(row);
+  schools.filter(v=>v.year===x.year&&normName(v.name)===normName(x.name)).forEach(v=>v.infoId=row.uid);
+  saveInfo();save();render();renderSchoolPage();
+}
+function renderSchoolPage(){
+  const {kind,id}=state.spage||{};let info,name,yr,anchor=null;
+  if(kind==='s'){anchor=schools.find(v=>v.id===id);if(!anchor){closeSchoolPage();return;}info=infoFor(anchor);name=anchor.name;yr=anchor.year;}
+  else{info=schoolsInfo.find(v=>v.uid===id)||{};name=info.name||'';yr=infoYear(info);}
+  const match=v=>info.uid&&v.infoId?v.infoId===info.uid:normName(v.name)===normName(name);
+  const entries=schools.filter(v=>v.year===yr&&v.name&&match(v)).sort((a,b)=>new Date(a.plannedStart||0)-new Date(b.plannedStart||0));
+  const others=[...new Set(schools.filter(v=>v.year!==yr&&v.plannedStart&&(info.name?normName(v.name)===normName(name):false)).map(v=>v.year))].sort();
+  const h=t=>`<div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:16px 0 6px">${t}</div>`;
+  const enr=[1,2,3,4,5,6].map(p=>({p,e:parseInt(info['p'+p+'e'])||0,c:parseInt(info['p'+p+'c'])||0})).filter(v=>v.e||v.c);
+  const total=enr.reduce((a,v)=>a+v.e,0);
+  const addr=[info.address,info.postal].filter(Boolean).join(' ');
+  const map=info.lat&&info.lng?`https://www.google.com/maps/search/?api=1&query=${info.lat},${info.lng}`:(addr?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`:'');
+  const lk='color:var(--accent);text-decoration:none';
+  const annex=/^https:\/\//.test(info.annexUrl||'')?info.annexUrl:'';
+  const conf=entries.some(v=>isConfirmedStatus(v.status));
+  const ed=state.isEditor;
+  const checklist=info.uid?CHK_ITEMS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:14px;${ed?'cursor:pointer':''}"><input type="checkbox" ${chkDone(info,k,conf)?'checked':''} ${ed&&k!=='confirmed'?`onchange="toggleChk('${info.uid}','${k}')"`:'disabled'}> ${l}${k==='confirmed'?' <span style="font-size:11px;color:var(--text3)">(from status: Accepted or Pending Annex)</span>':''}</label>`).join('')
+    :`<div style="font-size:12px;color:var(--text2)">This school is not in Schools Info yet, so it has no checklist. ${ed&&anchor?`<button class="btn btn-primary btn-sm" onclick="createInfoFor('${anchor.id}')">Add to Schools Info</button>`:''}</div>`;
+  document.getElementById('spage-body').innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0;flex:1">${escapeHtml(name)}${chkChip(info,conf)}</h3><button class="btn btn-ghost btn-sm" onclick="closeSchoolPage()">✕</button></div>
+    <div style="color:var(--text3);font-size:12px">${yr} schedule</div>
+    ${h('Screening')}${entries.length?entries.map(v=>`<div style="padding:8px 10px;margin-bottom:6px;background:var(--surface2);border-left:4px solid ${getTeamColor(v.team)};border-radius:8px;font-size:13px;line-height:1.5">
+      <b>${escapeHtml(teamLabel(v))}</b> · ${v.plannedStart?dFull(v.plannedStart)+(v.plannedEnd&&v.plannedEnd!==v.plannedStart?' – '+dFull(v.plannedEnd):'')+' ('+(netDays(v.plannedStart,v.plannedEnd,yr)||0)+' school days)':'not scheduled'}
+      <span class="status-chip" style="background:${getStatusColor(v.status)}22;color:${getStatusColor(v.status)};margin-left:6px">${escapeHtml(v.status||'')}</span>
+      ${liaisonText(v)?`<div>🤝 Liaison: ${escapeHtml(liaisonText(v))}</div>`:''}${v.notes?`<div style="font-weight:600">💬 ${escapeHtml(v.notes)}</div>`:''}</div>`).join(''):'<div style="font-size:13px;color:var(--text3)">Not on the calendar for '+yr+'.</div>'}
+    ${h('Readiness checklist')}${checklist}
+    ${h('Contact and location')}<div style="font-size:14px;line-height:1.7">
+      ${addr?`📍 ${escapeHtml(addr)} ${map?`· <a href="${map}" target="_blank" rel="noopener" style="${lk}">Directions</a>`:''}<br>`:''}
+      ${info.contact||info.phone?`👤 ${escapeHtml(info.contact||'')} ${info.phone?`<a href="tel:${escapeHtml(String(info.phone).replace(/[^0-9+]/g,''))}" style="${lk}">${escapeHtml(info.phone)}</a>`:''}<br>`:''}
+      ${info.email?`✉ <a href="mailto:${escapeHtml(info.email)}" style="${lk}">${escapeHtml(info.email)}</a><br>`:''}
+      ${annex?`📄 <a href="${escapeHtml(annex)}" target="_blank" rel="noopener" style="${lk}">Annex${info.annexFilename?' — '+escapeHtml(info.annexFilename):''}</a>`:''}
+      ${!addr&&!info.contact&&!info.phone&&!info.email&&!annex?'<span style="color:var(--text3)">No details in Schools Info yet.</span>':''}</div>
+    ${h('Enrollment')}${enr.length?`<div style="font-family:'JetBrains Mono',monospace;font-size:13px">${enr.map(v=>`P${v.p}: ${v.e}${v.c?' ('+v.c+' cls)':''}`).join(' · ')} · <b>Total ${total}</b></div>`:'<div style="font-size:13px;color:var(--text3)">No enrollment recorded.</div>'}
+    ${others.length?`${h('Other years')}${others.map(y=>`<div style="font-size:13px">${y}: ${schools.filter(v=>v.year===y&&v.plannedStart&&normName(v.name)===normName(name)).map(v=>dFull(v.plannedStart)+' · '+escapeHtml(v.status||'')).join('; ')}</div>`).join('')}`:''}`;
+}
 function agendaCard(x){
   const info=infoFor(x),tc=getTeamColor(x.team);
   const enr=[1,2,3,4,5,6].map(p=>({p,e:parseInt(info['p'+p+'e'])||0})).filter(v=>v.e);
@@ -1913,7 +1976,7 @@ function agendaCard(x){
   const lk='color:var(--accent);text-decoration:none;display:inline-block;padding:6px 0;margin-right:14px';
   const li=liaisonText(x);
   return`<div style="background:var(--surface);border:1px solid var(--border);border-left:4px solid ${tc};border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:14px;line-height:1.5">
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">${escapeHtml(x.name)}</b>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px;cursor:pointer;text-decoration:underline dotted" onclick="openSchoolPage('s','${x.id}')" title="Open school page">${escapeHtml(x.name)}</b>${chkChip(info,isConfirmedStatus(x.status))}
       <span class="status-chip" style="background:${getStatusColor(x.status)}22;color:${getStatusColor(x.status)}">${escapeHtml(x.status||'')}</span></div>
     <div style="color:var(--text2)"><span style="color:${tc};font-weight:700">${escapeHtml(teamLabel(x))}</span> · ${dFull(x.plannedStart)}${x.plannedEnd&&x.plannedEnd!==x.plannedStart?' – '+dFull(x.plannedEnd):''}</div>
     ${li?`<div>🤝 <b>Liaison:</b> ${escapeHtml(li)}</div>`:''}
@@ -1938,7 +2001,7 @@ function renderAgenda(){
     ['Next week',live.filter(x=>{const[a,b]=span(x);return a>wkEnd&&a<=nextEnd;})]
   ].map(([t,l])=>[t,l.sort((p,q)=>new Date(p.plannedStart)-new Date(q.plannedStart))]);
   const opt=(v,l)=>`<option value="${v}" ${team===v?'selected':''}>${l}</option>`;
-  const unconf=secs.reduce((n,[,l])=>n+l.filter(x=>x.status!=='Accepted').length,0);
+  const unconf=secs.reduce((n,[,l])=>n+l.filter(x=>!isConfirmedStatus(x.status)).length,0);
   const body=secs.map(([t,l])=>`<div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:16px 0 8px">${t} · ${l.length}</div>${l.length?l.map(agendaCard).join(''):'<div style="color:var(--text3);font-size:13px;padding:4px 0">Nothing scheduled.</div>'}`).join('');
   return`<div style="max-width:720px;margin:0 auto">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -2120,148 +2183,17 @@ function copyWA(){
 // ── SCHOOLS INFO ───────────────────────────────────────────────────────────
 function renderSchools(){
   if(!state.schoolsSubTab)state.schoolsSubTab='directory';
-  const tabs=`<div class="view-tabs" style="margin-bottom:12px">
-    <div class="view-tab ${state.schoolsSubTab==='directory'?'active':''}" onclick="setSchoolsSubTab('directory')">Directory</div>
-    <div class="view-tab ${state.schoolsSubTab==='annex'?'active':''}" onclick="setSchoolsSubTab('annex')">Annex - FormSG</div>
-  </div>`;
-  return tabs+(state.schoolsSubTab==='annex'?renderAnnexTab():renderSchoolsDirectory());
+  state.schoolsSubTab='directory';
+  return renderSchoolsDirectory();
 }
 function setSchoolsSubTab(t){state.schoolsSubTab=t;render();}
-
-// Only the results list is rebuilt while typing — the search box itself must stay
-// in place, otherwise it loses focus after every single keystroke.
-function annexListHtml(){
-  const q=(state.annexSearch||'').trim().toLowerCase();
-  const named=infoOfYear(state.year).filter(s=>s.name);
-  const matches=named.filter(s=>!q||s.name.toLowerCase().includes(q));
-  const ed=state.isEditor;
-  if(!matches.length)return`<div class="empty"><div class="empty-icon">📄</div><div class="empty-text">No matching schools</div></div>`;
-  const rows=matches.map(s=>{
-    const i=schoolsInfo.indexOf(s);
-    const dupI=isInfoDup(i);
-    return`<tr${dupI?' class="dup-row"':''}>
-      <td style="font-weight:600">${escapeHtml(s.name)}${dupI?dupBadge(infoDupTitle(i)):''}</td>
-      <td>${s.annexUrl?`<a href="${escapeHtml(s.annexUrl)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">📄 ${escapeHtml(s.annexFilename||'View PDF')}</a>`:`<span style="color:var(--text3);font-size:11px">No PDF uploaded</span>`}</td>
-      <td style="color:var(--text3);font-size:11px">${s.annexUploadedAt||''}</td>
-      <td style="text-align:center;white-space:nowrap">
-        ${ed?`<label class="btn btn-ghost btn-sm" style="cursor:pointer">${s.annexUrl?'🔄 Replace':'⬆ Upload'}<input type="file" accept="application/pdf" style="display:none" onchange="uploadAnnexPdf(${i},this.files[0])"></label>`:''}
-        ${ed&&s.annexUrl?`<button class="btn btn-ghost btn-sm" onclick="removeAnnexPdf(${i})" style="color:#C84040">✕</button>`:''}
-      </td>
-    </tr>`;
-  }).join('');
-  return`<div class="data-table"><table>
-    <thead><tr><th>School Name</th><th>Annex PDF</th><th>Uploaded</th><th>Actions</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table></div>`;
-}
-function annexCountText(){
-  const named=infoOfYear(state.year).filter(s=>s.name);
-  return`${named.filter(s=>s.annexUrl).length} of ${named.length} schools have a ${state.year} PDF on file`;
-}
-function onAnnexSearch(v){
-  state.annexSearch=v;
-  const list=document.getElementById('annex-list');
-  if(list)list.innerHTML=annexListHtml();
-}
-function renderAnnexTab(){
-  const ed=state.isEditor;
-  return`<div style="max-width:800px">
-    ${ed&&!hasValidDriveToken()?`<div style="background:rgba(200,144,32,.12);border:1px solid var(--pending-c);border-radius:var(--r);padding:10px 12px;margin-bottom:12px;display:flex;align-items:center;gap:10px">
-      <span style="font-size:12px">🔗 Connect your Google account once to enable uploading PDFs this session.</span>
-      <button class="btn btn-primary btn-sm" onclick="connectGoogleDrive()" style="margin-left:auto">Connect Google Account</button>
-    </div>`:''}
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-      <input id="annex-search" type="text" placeholder="🔍 Search schools…" value="${escapeHtml(state.annexSearch||'')}" oninput="onAnnexSearch(this.value)" autocomplete="off" style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:7px 10px;color:var(--text);font-size:12px;outline:none;width:240px">
-      <span style="font-size:11px;color:var(--text3)">${annexCountText()}</span>
-      ${ed&&hasValidDriveToken()?`<span style="font-size:11px;color:#3D9E6A;margin-left:auto">✓ Google account connected</span>`:''}
-    </div>
-    <div id="annex-list">${annexListHtml()}</div>
-  </div>`;
-}
-
-// Requests a Drive upload token for the person currently using the browser —
-// shows Google's own sign-in/consent popup the first time (or whenever the
-// short-lived token has expired), then reuses it silently for later uploads
-// in the same session.
-function hasValidDriveToken(){return !!(cachedDriveToken&&Date.now()<cachedDriveTokenExpiry-30000);}
-
-// Must be called as the DIRECT result of a real click — e.g. a button's onclick,
-// never from inside a file input's onchange (which fires after the native file
-// picker closes, and by then browsers no longer treat it as a fresh enough user
-// gesture to allow a new popup — they silently block it, logging something like
-// "Failed to open popup window... Maybe blocked by the browser?" with no visible
-// warning icon). Keeping sign-in as its own explicit step avoids that entirely.
-function connectGoogleDrive(){
-  if(typeof google==='undefined'||!google.accounts?.oauth2){toast('Google sign-in script did not load — check your internet connection and try again','#C84040');return;}
-  if(!GOOGLE_OAUTH_CLIENT_ID){toast('Annex upload is not set up yet — GOOGLE_OAUTH_CLIENT_ID is blank','#C84040');return;}
-  if(!driveTokenClient){
-    driveTokenClient=google.accounts.oauth2.initTokenClient({
-      client_id:GOOGLE_OAUTH_CLIENT_ID,
-      scope:'https://www.googleapis.com/auth/drive.file',
-      callback:()=>{} // overridden below
-    });
-  }
-  driveTokenClient.callback=(resp)=>{
-    if(resp.error){toast('Google sign-in failed: '+resp.error,'#C84040');return;}
-    cachedDriveToken=resp.access_token;
-    cachedDriveTokenExpiry=Date.now()+(resp.expires_in||3600)*1000;
-    toast('Google account connected ✓ — you can upload PDFs now','#3D9E6A');
-    render();
-  };
-  driveTokenClient.requestAccessToken({prompt:'consent'});
-}
-
-async function uploadAnnexPdf(i,file){
-  if(!state.isEditor||!file)return;
-  if(!hasValidDriveToken()){toast('Click "Connect Google Account" first, then try uploading again','#C87020');return;}
-  if(file.type!=='application/pdf'){toast('Please select a PDF file','#C84040');return;}
-  if(file.size>10*1024*1024){toast('File too large — max 10MB','#C84040');return;}
-  if(!ANNEX_DRIVE_FOLDER_ID){toast('Set up ANNEX_DRIVE_FOLDER_ID first — see the deployment notes','#C84040');return;}
-  const name=schoolsInfo[i]?.name||'school';
-  try{
-    toast(`Uploading ${name}'s PDF…`,'#4F8EF7');
-    const metadata={name:`${name} - Annex ${state.year}.pdf`,parents:[ANNEX_DRIVE_FOLDER_ID]};
-    const boundary='yphs-'+Date.now();
-    const fileBytes=new Uint8Array(await file.arrayBuffer());
-    const encoder=new TextEncoder();
-    const pre=encoder.encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`);
-    const post=encoder.encode(`\r\n--${boundary}--`);
-    const body=new Uint8Array(pre.length+fileBytes.length+post.length);
-    body.set(pre,0);body.set(fileBytes,pre.length);body.set(post,pre.length+fileBytes.length);
-    const res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink,name',{
-      method:'POST',
-      headers:{Authorization:`Bearer ${cachedDriveToken}`,'Content-Type':`multipart/related; boundary=${boundary}`},
-      body
-    });
-    const data=await res.json();
-    if(res.ok&&data.id){
-      schoolsInfo[i].annexUrl=data.webViewLink||'';
-      schoolsInfo[i].annexFilename=data.name||file.name;
-      schoolsInfo[i].annexUploadedAt=d2s(new Date());
-      saveInfo();
-      toast(`${name}'s PDF uploaded ✓`,'#3D9E6A');
-      render();
-    }else{
-      if(res.status===401){cachedDriveToken=null;toast('Your Google connection expired — click "Connect Google Account" again','#C87020');render();}
-      else toast('Upload failed: '+(data.error?.message||`HTTP ${res.status}`),'#C84040');
-    }
-  }catch(e){
-    toast('Upload failed: '+e.message,'#C84040');
-  }
-}
-function removeAnnexPdf(i){
-  if(!state.isEditor)return;
-  const s=schoolsInfo[i];
-  if(!s||!confirm(`Remove the PDF link for "${s.name}"? The file itself stays in Google Drive — this only unlinks it from the school.`))return;
-  s.annexUrl='';s.annexFilename='';s.annexUploadedAt='';
-  saveInfo();toast('PDF link removed');render();
-}
 
 // ── STABLE SCHOOL ID ─────────────────────────────────────────────────────────
 // Each Schools Info row has a uid; each calendar entry stores that uid as infoId. Existing data is linked once by
 // name (ids are derived from year+name, so every viewer gets the same ids); after that a rename can't break the link.
 function hash36(t){let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return Math.abs(h).toString(36);}
 function newUid(){return'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+const isConfirmedStatus=st=>st==='Accepted'||st==='Pending Annex';
 function ensureIds(){
   const seen=new Set(schoolsInfo.filter(x=>x.uid).map(x=>x.uid)),byKey={};
   schoolsInfo.forEach(x=>{
@@ -2376,7 +2308,7 @@ function renderSchoolsDirectory(){
       <td>${fields('email','Email','130px',false)}</td>
       ${[1,2,3,4,5,6].map(p=>`<td style="text-align:center">${fields('p'+p+'c','0','36px')}</td><td style="text-align:center">${fields('p'+p+'e','0','44px')}</td>`).join('')}
       <td style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);text-align:center">${m.total||''}</td>
-      <td style="text-align:center;white-space:nowrap">${s.lat&&s.lng?`<span title="Located on map" style="color:#3D9E6A">📍</span>`:ed?`<button class="btn btn-ghost btn-sm" onclick="locateSchool(${i})" title="Find this school on the map">📍</button>`:''}${ed&&s.name?`<button class="btn btn-ghost btn-sm" onclick="deleteInfoRow(${i})" title="Delete this school" style="color:#C84040">🗑</button>`:''}</td>
+      <td style="text-align:center;white-space:nowrap">${s.uid&&s.name?`<button class="btn btn-ghost btn-sm" onclick="openSchoolPage('i','${s.uid}')" title="Open school page">📄</button>`:''}${s.lat&&s.lng?`<span title="Located on map" style="color:#3D9E6A">📍</span>`:ed?`<button class="btn btn-ghost btn-sm" onclick="locateSchool(${i})" title="Find this school on the map">📍</button>`:''}${ed&&s.name?`<button class="btn btn-ghost btn-sm" onclick="deleteInfoRow(${i})" title="Delete this school" style="color:#C84040">🗑</button>`:''}</td>
     </tr>`;
   }).join('');
   const tabDefs=[{k:'',label:'All terms',n:V.cnt.all},...V.T.map((t,k)=>({k:String(k),label:t.name,n:V.cnt[k]})),...(V.cnt.hol?[{k:'hol',label:'Holiday',n:V.cnt.hol}]:[]),{k:'none',label:'Not scheduled',n:V.cnt.none}];
@@ -2582,24 +2514,55 @@ async function geocodeAllSchools(){
 }
 
 // ── ARCHIVE ────────────────────────────────────────────────────────────────
-function renderArchive(){
+// Archive = completed, confirmed (Accepted / Pending Annex) screenings, with everything held on the calendar and in Schools Info.
+function archiveRows(){
   const today=new Date();today.setHours(0,0,0,0);
-  const archived=schools.filter(s=>s.year===state.year&&s.status==='Accepted'&&s.plannedEnd&&new Date(s.plannedEnd)<today&&s.name);
-  if(!archived.length)return`<div class="empty"><div class="empty-icon">🗂</div><div class="empty-text">No completed screenings for ${state.year} yet.</div><div style="font-size:12px;color:var(--text3)">Appears when Status = Accepted and end date has passed.</div></div>`;
-  let rows=archived.sort((a,b)=>new Date(a.plannedStart)-new Date(b.plannedStart)).map((s,i)=>{
-    const tc=getTeamColor(s.team),pd=netDays(s.plannedStart,s.plannedEnd,state.year);
-    return`<tr${isSchedDup(s)?' class="dup-row"':''}>
-      <td style="color:var(--text3);font-size:11px">${i+1}</td>
-      <td style="font-weight:600">${escapeHtml(s.name)}${isSchedDup(s)?dupBadge(schedDupTitle(s)):''}</td>
-      <td><span class="team-chip" style="background:${tc}22;color:${tc}">${escapeHtml(teamLabel(s))}</span></td>
-      <td>${d2s(s.plannedStart)}</td><td>${d2s(s.plannedEnd)}</td>
-      <td style="font-family:'JetBrains Mono',monospace;text-align:center">${pd}</td>
-      <td style="color:var(--text3);font-size:11px">${escapeHtml(s.notes||'')}</td>
-    </tr>`;
+  return schools.filter(x=>x.year===state.year&&isConfirmedStatus(x.status)&&x.plannedEnd&&new Date(x.plannedEnd)<today&&x.name)
+    .sort((p,q)=>new Date(p.plannedStart)-new Date(q.plannedStart)).map(x=>({s:x,i:infoFor(x)}));
+}
+const enrTotal=i=>[1,2,3,4,5,6].reduce((a,p)=>a+(parseInt(i['p'+p+'e'])||0),0);
+const ARCHIVE_COLS=[
+  ['School',(x)=>x.name],['Team',(x)=>teamLabel(x)],['Status',(x)=>x.status||''],
+  ['Start Date',(x,i,c)=>c?ymd(x.plannedStart):d2s(x.plannedStart)],['End Date',(x,i,c)=>c?ymd(x.plannedEnd):d2s(x.plannedEnd)],
+  ['Days',(x)=>netDays(x.plannedStart,x.plannedEnd,x.year)||0],
+  ['Liaison Date',(x,i,c)=>x.liaisonDate?(c?x.liaisonDate:dFull(liaisonDateObj(x.liaisonDate))):''],
+  ['Liaison Time',(x,i,c)=>c?(x.liaisonTime||''):fmtTime(x.liaisonTime)],
+  ['Address',(x,i)=>i.address||''],['Postal',(x,i)=>i.postal||''],
+  ['Contact',(x,i)=>x.contact||i.contact||''],['Phone',(x,i)=>x.phone||i.phone||''],['Email',(x,i)=>x.email||i.email||''],
+  ...[1,2,3,4,5,6].flatMap(p=>[[`P${p} Cls`,(x,i)=>i['p'+p+'c']||''],[`P${p} Enr`,(x,i)=>i['p'+p+'e']||'']]),
+  ['Total Enr',(x,i)=>enrTotal(i)||''],
+  ['Annex received',(x,i)=>chkDone(i,'annex')?'Yes':''],['Liaison date confirmed',(x,i)=>chkDone(i,'liaison')?'Yes':''],
+  ['Notes',(x)=>x.notes||'']
+];
+function exportArchiveCSV(){
+  const rows=archiveRows();
+  if(!rows.length){toast('Nothing to export','#C84040');return;}
+  const csv=[ARCHIVE_COLS.map(c=>c[0]),...rows.map(({s:x,i})=>ARCHIVE_COLS.map(c=>c[1](x,i,true)))]
+    .map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=`YPHS_${state.year}_Archive.csv`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast('Archive CSV downloaded ✓','#3D9E6A');
+}
+function renderArchive(){
+  const archived=archiveRows();
+  if(!archived.length)return`<div class="empty"><div class="empty-icon">🗂</div><div class="empty-text">No completed screenings for ${state.year} yet.</div><div style="font-size:12px;color:var(--text3)">Appears when Status = Accepted or Pending Annex and the end date has passed.</div></div>`;
+  const rows=archived.map(({s:x,i},n)=>{
+    const tc=getTeamColor(x.team);
+    const cells=ARCHIVE_COLS.map(([h,get])=>{
+      const v=escapeHtml(String(get(x,i,false)));
+      if(h==='School')return`<td style="font-weight:600;white-space:nowrap"><span style="cursor:pointer;text-decoration:underline dotted" onclick="openSchoolPage('s','${x.id}')" title="Open school page">${v}</span>${isSchedDup(x)?dupBadge(schedDupTitle(x)):''}</td>`;
+      if(h==='Team')return`<td><span class="team-chip" style="background:${tc}22;color:${tc}">${v}</span></td>`;
+      if(h==='Status')return`<td><span class="status-chip" style="background:${getStatusColor(x.status)}22;color:${getStatusColor(x.status)}">${v}</span></td>`;
+      if(h==='Notes'||h==='Address')return`<td style="font-size:11px;min-width:140px">${v}</td>`;
+      return`<td style="white-space:nowrap;${/Enr|Cls|Days/.test(h)?"font-family:'JetBrains Mono',monospace;text-align:center":''}">${v}</td>`;
+    }).join('');
+    return`<tr${isSchedDup(x)?' class="dup-row"':''}><td style="color:var(--text3);font-size:11px">${n+1}</td>${cells}</tr>`;
   }).join('');
-  return`<div style="margin-bottom:12px;font-size:12px;color:var(--text2)">${archived.length} completed screening${archived.length!==1?'s':''}</div>
+  return`<div style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><span style="font-size:12px;color:var(--text2)">${archived.length} completed screening${archived.length!==1?'s':''} — ${state.year}</span>
+    <button class="btn btn-ghost btn-sm" onclick="exportArchiveCSV()" style="margin-left:auto" title="Download the archive with all columns as CSV">⬇ Download CSV</button></div>
   <div class="data-table" style="overflow-x:auto"><table>
-    <thead><tr><th>#</th><th>School</th><th>Team</th><th>Start Date</th><th>End Date</th><th>Days</th><th>Notes</th></tr></thead>
+    <thead><tr><th>#</th>${ARCHIVE_COLS.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`;
 }
