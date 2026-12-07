@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>YPHS Health Screening Scheduler</title>
-<!-- BUILD MARKER: v2026-09-11-fixes50 — if you can't find this exact string with
+<!-- BUILD MARKER: v2026-09-11-fixes51 — if you can't find this exact string with
      Ctrl/Cmd+F while viewing the page source, you are opening a stale/old copy
      of this file, not the latest one. -->
 <style>
@@ -318,7 +318,7 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
       <button class="btn-icon" onclick="downloadBackup()" title="Download a full backup (JSON)" id="backup-btn" style="display:none">💾</button>
       <button class="btn-icon" onclick="openPdfModal()" title="Export calendar as PDF (by team)" id="pdf-btn" style="display:none">🖨</button>
       <div class="lock-badge" id="lock-badge" onclick="showPinModal()">🔒 View only</div>
-      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes50</div>
+      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes51</div>
       <button class="btn btn-primary btn-sm" id="add-btn" onclick="showAddSchool()" style="display:none">+ Add School</button>
     </div>
   </div>
@@ -469,7 +469,7 @@ let SITE_PASSWORD = localStorage.getItem('yphs_site_pw') || 'YPHS2026';
 let EDITOR_PIN    = localStorage.getItem('yphs_editor_pin') || '2027';
 // Keep PIN alias for backward compatibility with existing checkPin() calls
 const SHEET_ID='11MDEThuNiyEiZaKh6Yqt-CdwXG5K0V1IfBI4T9Mhli8';
-const BUILD_VERSION='v2026-09-11-fixes50';
+const BUILD_VERSION='v2026-09-11-fixes51';
 // If a newer version of this page has been deployed, this tab is running old code
 // against possibly-newer data. Saving from it could overwrite other people's work
 // (or drop columns added by the update), so it is blocked until the page is refreshed.
@@ -1939,7 +1939,7 @@ function toggleChk(uid,k){
 }
 function createInfoFor(schoolId){
   const x=schools.find(v=>v.id===schoolId);if(!x||!state.isEditor)return;
-  const row={year:x.year,name:x.name,uid:newUid(),contact:x.contact||'',phone:x.phone||'',email:x.email||''};
+  const row={year:x.year,name:x.name,uid:newUid()};
   schoolsInfo.push(row);
   schools.filter(v=>v.year===x.year&&normName(v.name)===normName(x.name)).forEach(v=>v.infoId=row.uid);
   saveInfo();save();render();renderSchoolPage();
@@ -1953,6 +1953,7 @@ function renderSchoolPage(){
   const others=[...new Set(schools.filter(v=>v.year!==yr&&v.plannedStart&&(info.name?normName(v.name)===normName(name):false)).map(v=>v.year))].sort();
   const h=t=>`<div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:16px 0 6px">${t}</div>`;
   const enr=[1,2,3,4,5,6].map(p=>({p,e:parseInt(info['p'+p+'e'])||0,c:parseInt(info['p'+p+'c'])||0})).filter(v=>v.e||v.c);
+  const contacts=[...new Map(entries.filter(v=>v.contact||v.phone||v.email).map(v=>[`${v.contact}|${v.phone}|${v.email}`,{contact:v.contact,phone:v.phone,email:v.email}])).values()];
   const total=enr.reduce((a,v)=>a+v.e,0);
   const addr=[info.address,info.postal].filter(Boolean).join(' ');
   const map=info.lat&&info.lng?`https://www.google.com/maps/search/?api=1&query=${info.lat},${info.lng}`:(addr?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`:'');
@@ -1972,10 +1973,9 @@ function renderSchoolPage(){
     ${h('Readiness checklist')}${checklist}
     ${h('Contact and location')}<div style="font-size:14px;line-height:1.7">
       ${addr?`📍 ${escapeHtml(addr)} ${map?`· <a href="${map}" target="_blank" rel="noopener" style="${lk}">Directions</a>`:''}<br>`:''}
-      ${info.contact||info.phone?`👤 ${escapeHtml(info.contact||'')} ${info.phone?`<a href="tel:${escapeHtml(String(info.phone).replace(/[^0-9+]/g,''))}" style="${lk}">${escapeHtml(info.phone)}</a>`:''}<br>`:''}
-      ${info.email?`✉ <a href="mailto:${escapeHtml(info.email)}" style="${lk}">${escapeHtml(info.email)}</a><br>`:''}
+      ${contacts.map(c=>`👤 ${escapeHtml(c.contact||'')} ${c.phone?`<a href="tel:${escapeHtml(String(c.phone).replace(/[^0-9+]/g,''))}" style="${lk}">${escapeHtml(c.phone)}</a>`:''}${c.email?` · ✉ <a href="mailto:${escapeHtml(c.email)}" style="${lk}">${escapeHtml(c.email)}</a>`:''}<br>`).join('')}
       ${annex?`📄 <a href="${escapeHtml(annex)}" target="_blank" rel="noopener" style="${lk}">Annex${info.annexFilename?' — '+escapeHtml(info.annexFilename):''}</a>`:''}
-      ${!addr&&!info.contact&&!info.phone&&!info.email&&!annex?'<span style="color:var(--text3)">No details in Schools Info yet.</span>':''}</div>
+      ${!addr&&!contacts.length&&!annex?'<span style="color:var(--text3)">No details yet.</span>':''}</div>
     ${h('Enrollment')}${enr.length?`<div style="font-family:'JetBrains Mono',monospace;font-size:13px">${enr.map(v=>`P${v.p}: ${v.e}${v.c?' ('+v.c+' cls)':''}`).join(' · ')} · <b>Total ${total}</b></div>`:'<div style="font-size:13px;color:var(--text3)">No enrollment recorded.</div>'}
     ${others.length?`${h('Other years')}${others.map(y=>`<div style="font-size:13px">${y}: ${schools.filter(v=>v.year===y&&v.plannedStart&&normName(v.name)===normName(name)).map(v=>dFull(v.plannedStart)+' · '+escapeHtml(v.status||'')).join('; ')}</div>`).join('')}`:''}`;
 }
@@ -1985,7 +1985,7 @@ function agendaCard(x){
   const total=enr.reduce((a,v)=>a+v.e,0);
   const addr=[info.address,info.postal].filter(Boolean).join(' ');
   const map=info.lat&&info.lng?`https://www.google.com/maps/search/?api=1&query=${info.lat},${info.lng}`:(addr?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`:'');
-  const contact=x.contact||info.contact||'',phone=x.phone||info.phone||'';
+  const contact=x.contact||'',phone=x.phone||'';
   const tel=String(phone).replace(/[^0-9+]/g,'');
   const annex=/^https:\/\//.test(info.annexUrl||'')?info.annexUrl:'';
   const lk='color:var(--accent);text-decoration:none;display:inline-block;padding:6px 0;margin-right:14px';
@@ -2036,7 +2036,7 @@ function exportICS(){
   list.forEach(x=>{
     const info=infoFor(x),loc=[info.address,info.postal].filter(Boolean).join(' ');
     const end=new Date(dateOnly(x.plannedEnd).getTime()+864e5);
-    const desc=[`Status: ${x.status||''}`,(x.contact||info.contact)?`Contact: ${x.contact||info.contact} ${x.phone||info.phone||''}`:'',x.notes?`Notes: ${x.notes}`:''].filter(Boolean).join('\n');
+    const desc=[`Status: ${x.status||''}`,x.contact?`Contact: ${x.contact} ${x.phone||''}`:'',x.notes?`Notes: ${x.notes}`:''].filter(Boolean).join('\n');
     ev.push(['BEGIN:VEVENT',`UID:${x.id}-screening@yphs`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${d8(x.plannedStart)}`,`DTEND;VALUE=DATE:${d8(end)}`,
       `SUMMARY:${icsEsc(`${x.name} — screening (${teamLabel(x)})`)}`,loc?`LOCATION:${icsEsc(loc)}`:'',`DESCRIPTION:${icsEsc(desc)}`,'END:VEVENT'].filter(Boolean));
     const m=String(x.liaisonDate||'').match(/^(\d{4})-(\d{2})-(\d{2})$/),t=String(x.liaisonTime||'').match(/^(\d{2}):(\d{2})$/);
@@ -2236,14 +2236,14 @@ function exportInfoCSV(){
   const yr=state.year;
   const list=infoView(yr).list.filter(m=>m.named);
   if(!list.length){toast('No schools to export','#C84040');return;}
-  const hdr=['School Name','Address','Postal','Contact Person','Phone','Email','Team','Sub-team','Status','Start Date','End Date','Days',
+  const hdr=['School Name','Address','Postal','Team','Sub-team','Status','Start Date','End Date','Days',
     ...[1,2,3,4,5,6].flatMap(p=>[`P${p} Cls`,`P${p} Enr`]),'Total Enr'];
   const rows=[];
   list.forEach(m=>{
     const x=m.s;
     const total=m.total||'';
     const tail=[...[1,2,3,4,5,6].flatMap(p=>[x['p'+p+'c']||'',x['p'+p+'e']||'']),total];
-    const base=[x.name,x.address||'',x.postal||'',x.contact||'',x.phone||'',x.email||''];
+    const base=[x.name,x.address||'',x.postal||''];
     const entries=m.shown;
     if(!entries.length){rows.push([...base,'','','','','','',...tail]);return;}
     // A school scheduled more than once (e.g. HMG and SCP on different dates) gets one row per booking
@@ -2318,9 +2318,6 @@ function renderSchoolsDirectory(){
       <td style="font-family:'JetBrains Mono',monospace;font-size:11px">${infoDateCell(m.shown,'plannedEnd')}</td>
       <td>${fields('address','Address','180px',false)}</td>
       <td>${fields('postal','000000','68px')}</td>
-      <td>${fields('contact','Contact','110px',false)}</td>
-      <td>${fields('phone','Phone','90px')}</td>
-      <td>${fields('email','Email','130px',false)}</td>
       ${[1,2,3,4,5,6].map(p=>`<td style="text-align:center">${fields('p'+p+'c','0','36px')}</td><td style="text-align:center">${fields('p'+p+'e','0','44px')}</td>`).join('')}
       <td style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);text-align:center">${m.total||''}</td>
       <td style="text-align:center;white-space:nowrap">${s.uid&&s.name?`<button class="btn btn-ghost btn-sm" onclick="openSchoolPage('i','${s.uid}')" title="Open school page">📄</button>`:''}${s.lat&&s.lng?`<span title="Located on map" style="color:#3D9E6A">📍</span>`:ed?`<button class="btn btn-ghost btn-sm" onclick="locateSchool(${i})" title="Find this school on the map">📍</button>`:''}${ed&&s.name?`<button class="btn btn-ghost btn-sm" onclick="deleteInfoRow(${i})" title="Delete this school" style="color:#C84040">🗑</button>`:''}</td>
@@ -2337,9 +2334,9 @@ function renderSchoolsDirectory(){
     ${ed?`<button class="btn btn-primary btn-sm" onclick="addInfoRow()">+ Add Row</button>`:''}
   </div>
   <div class="data-table" style="overflow-x:auto"><table>
-    <thead><tr><th>#</th><th>School Name</th><th title="From the calendar">Start Date</th><th title="From the calendar">End Date</th><th>Address</th><th>Postal</th><th>Contact Person</th><th>Phone</th><th>Email</th>
+    <thead><tr><th>#</th><th>School Name</th><th title="From the calendar">Start Date</th><th title="From the calendar">End Date</th><th>Address</th><th>Postal</th>
     ${[1,2,3,4,5,6].map(p=>`<th>P${p} Cls</th><th>P${p} Enr</th>`).join('')}<th>Total Enr</th><th>Actions</th></tr></thead>
-    <tbody>${rows||`<tr><td colspan="23" style="text-align:center;padding:28px;color:var(--text3)">No schools in this view.</td></tr>`}</tbody>
+    <tbody>${rows||`<tr><td colspan="20" style="text-align:center;padding:28px;color:var(--text3)">No schools in this view.</td></tr>`}</tbody>
   </table></div>`;
 }
 function addInfoRow(){if(!state.isEditor)return;schoolsInfo.push({year:state.year,uid:newUid()});saveInfo();render();}
@@ -2543,7 +2540,7 @@ const ARCHIVE_COLS=[
   ['Liaison Date',(x,i,c)=>x.liaisonDate?(c?x.liaisonDate:dFull(liaisonDateObj(x.liaisonDate))):''],
   ['Liaison Time',(x,i,c)=>c?(x.liaisonTime||''):fmtTime(x.liaisonTime)],
   ['Address',(x,i)=>i.address||''],['Postal',(x,i)=>i.postal||''],
-  ['Contact',(x,i)=>x.contact||i.contact||''],['Phone',(x,i)=>x.phone||i.phone||''],['Email',(x,i)=>x.email||i.email||''],
+  ['Contact',(x)=>x.contact||''],['Phone',(x)=>x.phone||''],['Email',(x)=>x.email||''],
   ...[1,2,3,4,5,6].flatMap(p=>[[`P${p} Cls`,(x,i)=>i['p'+p+'c']||''],[`P${p} Enr`,(x,i)=>i['p'+p+'e']||'']]),
   ['Total Enr',(x,i)=>enrTotal(i)||''],
   ['Annex received',(x,i)=>chkDone(i,'annex')?'Yes':''],['Liaison date confirmed',(x,i)=>chkDone(i,'liaison')?'Yes':''],
