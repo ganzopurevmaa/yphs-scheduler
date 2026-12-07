@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>YPHS Health Screening Scheduler</title>
-<!-- BUILD MARKER: v2026-09-11-fixes49 — if you can't find this exact string with
+<!-- BUILD MARKER: v2026-09-11-fixes50 — if you can't find this exact string with
      Ctrl/Cmd+F while viewing the page source, you are opening a stale/old copy
      of this file, not the latest one. -->
 <style>
@@ -318,7 +318,7 @@ tr.dup-row>td:first-child{box-shadow:inset 3px 0 0 #C84040;}
       <button class="btn-icon" onclick="downloadBackup()" title="Download a full backup (JSON)" id="backup-btn" style="display:none">💾</button>
       <button class="btn-icon" onclick="openPdfModal()" title="Export calendar as PDF (by team)" id="pdf-btn" style="display:none">🖨</button>
       <div class="lock-badge" id="lock-badge" onclick="showPinModal()">🔒 View only</div>
-      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes49</div>
+      <div title="Build version — confirms you're on the latest file" style="font-size:9px;color:var(--text3);opacity:.5;padding:2px 6px;font-family:'JetBrains Mono',monospace">v2026-09-11-fixes50</div>
       <button class="btn btn-primary btn-sm" id="add-btn" onclick="showAddSchool()" style="display:none">+ Add School</button>
     </div>
   </div>
@@ -469,7 +469,7 @@ let SITE_PASSWORD = localStorage.getItem('yphs_site_pw') || 'YPHS2026';
 let EDITOR_PIN    = localStorage.getItem('yphs_editor_pin') || '2027';
 // Keep PIN alias for backward compatibility with existing checkPin() calls
 const SHEET_ID='11MDEThuNiyEiZaKh6Yqt-CdwXG5K0V1IfBI4T9Mhli8';
-const BUILD_VERSION='v2026-09-11-fixes49';
+const BUILD_VERSION='v2026-09-11-fixes50';
 // If a newer version of this page has been deployed, this tab is running old code
 // against possibly-newer data. Saving from it could overwrite other people's work
 // (or drop columns added by the update), so it is blocked until the page is refreshed.
@@ -1217,7 +1217,7 @@ function getPendingAlerts(){
 function updateProgress(){
   const yr=state.year;
   const total=schools.filter(s=>s.year===yr&&s.name).length;
-  const accepted=schools.filter(s=>s.year===yr&&s.name&&s.status==='Accepted').length;
+  const accepted=schools.filter(s=>s.year===yr&&s.name&&isConfirmedStatus(s.status)).length;
   const pct=total?Math.round(accepted/total*100):0;
   const wrap=document.getElementById('progress-bar-wrap');
   if(['calendar','details','dashboard'].includes(state.view)){
@@ -1279,15 +1279,21 @@ function setView(v){
   document.getElementById('search-box').style.display=v==='details'?'':'none';
   document.getElementById('pdf-btn').style.display=v==='calendar'?'':'none';
   updateProgress();render();
-}function setYear(yr){state.year=yr;document.getElementById('yr2026').classList.toggle('active',yr===2026);document.getElementById('yr2027').classList.toggle('active',yr===2027);document.getElementById('yr2028').classList.toggle('active',yr===2028);updateProgress();render();}
+}function setYear(yr){state.year=yr;state.month=yr===new Date().getFullYear()?new Date().getMonth():0;state.termIdx=0;document.getElementById('yr2026').classList.toggle('active',yr===2026);document.getElementById('yr2027').classList.toggle('active',yr===2027);document.getElementById('yr2028').classList.toggle('active',yr===2028);updateProgress();render();}
 function onSearch(v){state.search=v.toLowerCase();render();}
 
 // ── RENDER ─────────────────────────────────────────────────────────────────
+function calTitle(){
+  const yr=state.year;
+  if(state.calView==='week'){const d=getWeekDays();return`Week of ${d2s(d[0])} – ${d2s(d[d.length-1])} ${d[d.length-1].getFullYear()}`;}
+  if(state.calView==='term'){const t=(TERMS[yr]||[])[state.termIdx||0];return t?`${t.name} ${yr}`:`${yr}`;}
+  return`${MONTHS[state.month]} ${yr}`;
+}
 function render(){
   ensureIds();
   dupCache=null;
   hideTooltip(); // a redraw removes the bar under the mouse, so its tooltip must not be left behind
-  const titles={calendar:`Calendar — ${MONTHS[state.month]} ${state.year}`,details:`Details — ${state.year}`,dashboard:`Dashboard — ${state.year}`,notifications:'🔔 Alerts',agenda:'🩺 My Week',whatsapp:'💬 WhatsApp Summary',schools:`Schools Info — ${state.year}`,map:`🗺️ School Locations — ${state.year}`,archive:`Archive — ${state.year}`,log:'Activity Log',settings:'⚙️ Settings — Holidays & Block-out Dates'};
+  const titles={calendar:`Calendar — ${calTitle()}`,details:`Details — ${state.year}`,dashboard:`Dashboard — ${state.year}`,notifications:'🔔 Alerts',agenda:'🩺 My Week',whatsapp:'💬 WhatsApp Summary',schools:`Schools Info — ${state.year}`,map:`🗺️ School Locations — ${state.year}`,archive:`Archive — ${state.year}`,log:'Activity Log',settings:'⚙️ Settings — Holidays & Block-out Dates'};
   document.getElementById('topbar-title').textContent=titles[state.view]||'';
   updateProgress();
   const c=document.getElementById('content');
@@ -1518,8 +1524,17 @@ function setTermIdx(i){
   if(idx<0||idx>=TERMS[state.year].length)return;
   state.termIdx=idx;render();
 }
-function prevMonth(){if(state.month>0)state.month--;else state.month=11;render();}
-function nextMonth(){if(state.month<11)state.month++;else state.month=0;render();}
+function setYearButtons(){[2026,2027,2028].forEach(y=>{const b=document.getElementById('yr'+y);if(b)b.classList.toggle('active',state.year===y);});}
+function prevMonth(){
+  if(state.month>0)state.month--;
+  else if(state.year>2026){state.year--;state.month=11;setYearButtons();}
+  render();
+}
+function nextMonth(){
+  if(state.month<11)state.month++;
+  else if(state.year<2028){state.year++;state.month=0;setYearButtons();}
+  render();
+}
 function cellClick(team,dateStr){if(!state.isEditor)return;showAddSchool(team,dateStr);}
 
 // ── TOOLTIP ────────────────────────────────────────────────────────────────
@@ -2419,7 +2434,7 @@ async function locateSchool(i,silent){
 let mapInstance=null,mapMarkers=[];
 let mapMarkersByName={};
 function isSchoolConfirmed(name){
-  return schools.some(s=>s.name===name&&s.year===state.year&&s.status==='Accepted');
+  return schools.some(s=>s.name===name&&s.year===state.year&&isConfirmedStatus(s.status));
 }
 function renderMap(){
   const withCoords=infoOfYear(state.year).filter(s=>s.name);
